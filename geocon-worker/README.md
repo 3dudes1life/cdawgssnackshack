@@ -35,3 +35,9 @@ A synthetic GEOCON Sandbox order was created with a 15% explicit discount ($24.0
 ## Partner-ready policy, without partner sprawl
 
 `config/partners.json` contains exactly one active partner: GEOCON. It establishes a server-side policy boundary for slug, permanent discount, fulfillment, invoice label, access-verification mode, and eligibility manifest. It creates no additional route, Square location, Worker, dashboard, product catalog, or shipping integration. Any future partner must be explicitly approved and added to this same policy file.
+
+## Made-to-order and tax gates
+
+`config/availability.json` is the proposed made-to-order policy: items are available by default, quantities are capped at 24 per variation, ordering can be paused, and no delivery date is promised. Production inventory returned no count records.
+
+`config/tax-policy.json` is deliberately non-operative. Every discovered cookie item currently has Square's 7.75% San Diego County tax assignment. Owner confirmation is required before GEOCON can either retain or explicitly omit that tax treatment.

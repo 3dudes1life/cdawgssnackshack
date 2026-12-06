@@ -1,0 +1,8 @@
+{
+  "mode": "made-to-order",
+  "orderingPaused": false,
+  "defaultAvailable": true,
+  "maxQuantityPerVariation": 24,
+  "fulfillmentMessage": "Baked fresh to order for GEOCON office delivery or pickup. Fulfillment timing is confirmed after checkout.",
+  "overrides": {}
+}

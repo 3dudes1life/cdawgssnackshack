@@ -2,3 +2,4 @@ geocon-worker/.dev.vars
 geocon-worker/.wrangler/
 geocon-worker/node_modules/
 geocon-worker/.playwright-browsers/
+geocon-worker/evidence/

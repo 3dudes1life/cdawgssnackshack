@@ -1,9 +1,10 @@
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
-import { extname, join, normalize } from 'node:path';
+import { dirname, extname, join, normalize } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
 
-const root = process.cwd();
+const root = join(dirname(fileURLToPath(import.meta.url)), '../..');
 const port = 4173;
 const tokenResult = spawnSync('security', ['find-generic-password', '-a', 'williamzakrajshek', '-s', 'cdawgs-geocon-square-production-token', '-w'], { encoding: 'utf8' });
 if (tokenResult.status !== 0) throw new Error('production_keychain_read_failed');
@@ -29,7 +30,7 @@ createServer(async (request, response) => {
     const url = new URL(request.url, `http://${request.headers.host}`);
     if (url.pathname === '/geocon/api/catalog') return response.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' }).end(JSON.stringify({ items: await catalog(), preview: true }));
     if (url.pathname.startsWith('/geocon/api/image/')) { const image = await square(`/v2/catalog/image/${url.pathname.split('/').pop()}`); return response.writeHead(302, { location: image.image?.url || '/' }).end(); }
-    const pathname = url.pathname === '/' ? '/geocon/index.html' : url.pathname;
+    const pathname = (url.pathname === '/' || url.pathname === '/geocon/') ? '/geocon/index.html' : url.pathname;
     const safe = normalize(pathname).replace(/^([/\\])+/, ''); const file = join(root, safe);
     const data = await readFile(file); response.writeHead(200, { 'content-type': mime[extname(file)] || 'application/octet-stream' }).end(data);
   } catch (error) { response.writeHead(404, { 'content-type': 'application/json' }).end(JSON.stringify({ error: 'preview_not_found' })); }

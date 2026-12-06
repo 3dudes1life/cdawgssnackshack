@@ -62,7 +62,8 @@ export default {
   async fetch(request, env) {
     const url = new URL(request.url); const headers = cors(request, env);
     if (request.method === 'OPTIONS') return new Response(null, { headers: { ...headers, 'access-control-allow-methods': 'GET,POST,OPTIONS', 'access-control-allow-headers': 'content-type,idempotency-key,x-geocon-session' } });
-    if (!allowed(request, env)) return json(403, { error: 'origin_not_allowed' }, headers);
+    const publicImage = request.method === 'GET' && /^\/geocon\/api\/image\/[A-Z0-9]+$/.test(url.pathname);
+    if (!allowed(request, env) && !publicImage) return json(403, { error: 'origin_not_allowed' }, headers);
     try {
       const partner = partnerFor(url.pathname);
       if (!partner && url.pathname.startsWith('/geocon/api/')) return json(404, { error: 'partner_not_found' }, headers);

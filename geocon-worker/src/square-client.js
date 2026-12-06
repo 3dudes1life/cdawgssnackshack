@@ -1,0 +1,26 @@
+const baseUrl = (mode) => mode === 'sandbox' ? 'https://connect.squareupsandbox.com' : 'https://connect.squareup.com';
+
+export class SquareClient {
+  constructor(env) { this.env = env; }
+  async request(path, method = 'GET', body) {
+    if (!this.env.SQUARE_ACCESS_TOKEN || !this.env.SQUARE_API_VERSION) throw new Error('square_credentials_not_configured');
+    const response = await fetch(`${baseUrl(this.env.ORDER_MODE)}${path}`, { method, headers: { authorization: `Bearer ${this.env.SQUARE_ACCESS_TOKEN}`, 'square-version': this.env.SQUARE_API_VERSION, 'content-type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
+    const payload = await response.json();
+    if (!response.ok) throw new Error(`square_${response.status}:${payload.errors?.[0]?.code || 'unknown'}`);
+    return payload;
+  }
+  async catalog() {
+    const items = []; let cursor;
+    do {
+      const page = await this.request('/v2/catalog/search-catalog-items', 'POST', { cursor, limit: 100, product_types: ['REGULAR', 'APPOINTMENTS_SERVICE'] });
+      items.push(...(page.items || [])); cursor = page.cursor;
+    } while (cursor);
+    return items.flatMap((item) => (item.item_data?.variations || []).map((variation) => ({ variationId: variation.id, itemId: item.id, name: `${item.item_data.name} — ${variation.item_variation_data?.name || 'Standard'}`, description: item.item_data.description || '', priceCents: variation.item_variation_data?.price_money?.amount, eligible: false, available: true, imageUrl: item.item_data.image_ids?.[0] ? `/v2/catalog/image/${item.item_data.image_ids[0]}` : null, categories: item.item_data.categories || [], modifiers: item.item_data.modifier_list_info || [] }))).filter((item) => Number.isSafeInteger(item.priceCents));
+  }
+  async locations() { return this.request('/v2/locations'); }
+  async taxes() { return this.request('/v2/catalog/list?types=TAX'); }
+  async inventory(variationIds) { return this.request('/v2/inventory/batch-retrieve-counts', 'POST', { catalog_object_ids: variationIds, location_ids: [this.env.SQUARE_LOCATION_ID] }); }
+  async createOrder({ quote: value, customerId, idempotencyKey, referenceId }) {
+    return this.request('/v2/orders', 'POST', { idempotency_key: idempotencyKey, order: { location_id: this.env.SQUARE_LOCATION_ID, reference_id: referenceId, customer_id: customerId, line_items: value.lines.map((line) => ({ catalog_object_id: line.variationId, quantity: String(line.quantity), base_price_money: { amount: line.baseCents / line.quantity, currency: 'USD' } })), discounts: [{ name: 'GEOCON employee discount', percentage: '15', scope: 'ORDER' }], pricing_options: { auto_apply_discounts: false, auto_apply_taxes: false } } });
+  }
+}

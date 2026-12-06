@@ -1,0 +1,9 @@
+# Copy to .dev.vars locally; never commit the copy or paste values into chat.
+# Store actual values with `security add-generic-password` or an equivalent Keychain workflow.
+SQUARE_ACCESS_TOKEN=replace-locally
+SQUARE_API_VERSION=replace-with-owner-approved-version
+SQUARE_LOCATION_ID=replace-after-authenticated-locations-read
+# Fixture mode is for local tests only. It must never be deployed or routed publicly.
+ORDER_MODE=fixture
+PUBLIC_ORIGIN=http://127.0.0.1:8787
+GEOCON_DISCOUNT_BPS=1500

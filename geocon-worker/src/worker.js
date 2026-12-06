@@ -1,0 +1,52 @@
+import { json, orderFingerprint, quote, validateOrderInput } from './domain.js';
+import { fixtureCatalog } from './fixtures.js';
+import { SquareClient } from './square-client.js';
+
+function allowed(request, env) { return new URL(request.url).origin === env.PUBLIC_ORIGIN || request.headers.get('origin') === env.PUBLIC_ORIGIN; }
+function cors(request, env) { return allowed(request, env) ? { 'access-control-allow-origin': env.PUBLIC_ORIGIN, vary: 'Origin' } : {}; }
+function idempotencyKey(request) { const key = request.headers.get('idempotency-key'); if (!key || key.length < 16 || key.length > 128) throw new Error('missing_idempotency_key'); return key; }
+async function catalog(env) { return env.ORDER_MODE === 'fixture' ? fixtureCatalog : new SquareClient(env).catalog(); }
+
+export class OrderIdempotency {
+  constructor(ctx) { this.ctx = ctx; }
+  async begin(fingerprint) {
+    const existing = await this.ctx.storage.get('record');
+    if (existing?.fingerprint !== fingerprint) throw new Error('idempotency_key_reused');
+    if (existing?.result) return { state: 'complete', result: existing.result };
+    if (existing) return { state: 'in_progress' };
+    await this.ctx.storage.put('record', { fingerprint, createdAt: Date.now() });
+    return { state: 'new' };
+  }
+  async complete(result) { const record = await this.ctx.storage.get('record'); await this.ctx.storage.put('record', { ...record, result, completedAt: Date.now() }); }
+}
+
+export default {
+  async fetch(request, env) {
+    const url = new URL(request.url); const headers = cors(request, env);
+    if (request.method === 'OPTIONS') return new Response(null, { headers: { ...headers, 'access-control-allow-methods': 'GET,POST,OPTIONS', 'access-control-allow-headers': 'content-type,idempotency-key' } });
+    if (!allowed(request, env)) return json(403, { error: 'origin_not_allowed' }, headers);
+    try {
+      if (request.method === 'GET' && url.pathname === '/geocon/api/catalog') {
+        const items = (await catalog(env)).filter((item) => item.eligible && item.available);
+        return json(200, { items }, { ...headers, 'cache-control': 'private, max-age=60' });
+      }
+      if (request.method === 'POST' && url.pathname === '/geocon/api/quote') {
+        const input = validateOrderInput(await request.json());
+        return json(200, quote(input.items, await catalog(env), Number(env.GEOCON_DISCOUNT_BPS || 1500)), headers);
+      }
+      if (request.method === 'POST' && url.pathname === '/geocon/api/orders') {
+        if (env.ORDER_MODE !== 'sandbox') return json(403, { error: 'order_submission_disabled' }, headers);
+        const input = validateOrderInput(await request.json()); const key = idempotencyKey(request);
+        const value = quote(input.items, await catalog(env), Number(env.GEOCON_DISCOUNT_BPS || 1500));
+        if (value.taxStatus !== 'configured') return json(409, { error: 'square_tax_configuration_required', quote: value }, headers);
+        const fingerprint = orderFingerprint(input); const state = env.IDEMPOTENCY.getByName(`order:${key}`); const begun = await state.begin(fingerprint);
+        if (begun.state === 'complete') return json(200, begun.result, headers);
+        if (begun.state === 'in_progress') return json(409, { error: 'order_in_progress' }, headers);
+      }
+      return json(404, { error: 'not_found' }, headers);
+    } catch (error) {
+      console.error(JSON.stringify({ message: 'geocon_request_failed', path: url.pathname, error: error instanceof Error ? error.message : 'unknown' }));
+      return json(400, { error: error instanceof Error ? error.message : 'invalid_request' }, headers);
+    }
+  }
+};

@@ -1,0 +1,1 @@
+export const fixtureCatalog = [{ variationId: 'fixture-red-velvet-12', name: 'Fixture Red Velvet 12-pack', description: 'LOCAL FIXTURE — never shown on the public storefront.', priceCents: 2400, eligible: true, available: true, seasonal: true, imageUrl: '/cookieredvelet.webp' }];

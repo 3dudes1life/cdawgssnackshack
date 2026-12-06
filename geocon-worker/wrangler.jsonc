@@ -1,0 +1,15 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "cdawgs-geocon-api",
+  "main": "src/worker.js",
+  "compatibility_date": "2026-12-06",
+  "workers_dev": true,
+  "vars": {
+    "PUBLIC_ORIGIN": "https://cdawgssnackshack.com",
+    "ORDER_MODE": "sandbox",
+    "GEOCON_DISCOUNT_BPS": "1500"
+  },
+  "durable_objects": { "bindings": [{ "name": "IDEMPOTENCY", "class_name": "OrderIdempotency" }] },
+  "exports": { "OrderIdempotency": { "type": "durable-object", "storage": "sqlite" } },
+  "observability": { "enabled": true, "logs": { "enabled": true, "head_sampling_rate": 1 }, "traces": { "enabled": true, "head_sampling_rate": 0.01 } }
+}

@@ -17,6 +17,7 @@ const api = createServer(async (request, response) => {
   if (path.endsWith('/quote')) return send(200, quote);
   if (path.endsWith('/orders') && request.method === 'POST') { assert.equal(JSON.parse(body).confirmedQuote, quote.confirmation); return send(201, { checkoutId: 'browser-checkout', paymentUrl: 'https://sandbox.squareup.com/pay/browser-checkout', quote }); }
   if (path.endsWith('/orders/browser-checkout')) return send(200, { checkoutId: 'browser-checkout', stage: 'AWAITING_PAYMENT', paymentStatus: 'UNPAID', paymentUrl: 'https://sandbox.squareup.com/pay/browser-checkout' });
+  if (path.endsWith('/orders/paid-checkout')) return send(200, { checkoutId: 'paid-checkout', stage: 'PAID', paymentStatus: 'PAID' });
   return send(404, { error: 'not_found' });
 });
 const web = createServer(async (request, response) => {
@@ -55,6 +56,12 @@ try {
   await recovery.getByRole('button', { name: 'Resume secure payment' }).waitFor();
   await recovery.getByRole('button', { name: 'Resume secure payment' }).click();
   await recovery.waitForURL('https://sandbox.squareup.com/pay/browser-checkout');
+  const paid = await browser.newPage();
+  paid.setDefaultTimeout(5000);
+  await paid.addInitScript(() => localStorage.setItem('cdawgs-geocon-checkout', JSON.stringify({ id: 'paid-checkout', key: 'paid-checkout-key' })));
+  await paid.goto('http://127.0.0.1:8790/');
+  await paid.getByText('Payment confirmed by Square.').waitFor();
+  assert.equal(await paid.evaluate(() => localStorage.getItem('cdawgs-geocon-checkout')), null);
 } finally {
   await browser.close();
   await Promise.all([new Promise((resolve) => api.close(resolve)), new Promise((resolve) => web.close(resolve))]);

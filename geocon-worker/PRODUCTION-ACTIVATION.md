@@ -27,15 +27,15 @@ Use a Square production token restricted to the catalog, customer, order, invoic
 
 ## Controlled activation
 
-1. Fill the reviewed allowlist and owner-approved tax policy; keep `ORDER_MODE=production-disabled` until all checks pass.
-2. Confirm the target Cloudflare account/profile and configure only the intended `https://cdawgssnackshack.com/geocon/api/*` route. Keep GitHub Pages and the public site unchanged.
+1. Confirm the dynamic public-retail eligibility policy and owner-approved tax policy; keep `ORDER_MODE=production-disabled` until all checks pass. Variations without a verified pack quantity are intentionally unavailable until Square's public label or description supplies one.
+2. Confirm the target Cloudflare account/profile and configure only the intended `https://api.cdawgssnackshack.com/geocon/api/*` custom-domain route. Keep GitHub Pages and the public site unchanged.
 3. Run the project tests and an approved dry run:
 
 ```sh
 ./node_modules/.bin/wrangler deploy --env production --dry-run
 ```
 
-4. In a separately approved activation commit, change `ORDER_MODE` to `production`, then deploy conservatively:
+4. In a separately approved activation commit, change `ORDER_MODE` to `production-enabled`, then deploy conservatively:
 
 ```sh
 ./node_modules/.bin/wrangler deploy --env production --strict --durable-objects-code-update-mode deferred

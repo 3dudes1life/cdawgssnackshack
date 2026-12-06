@@ -10,16 +10,23 @@ export function cents(value) {
 }
 
 export function cookieCountFor(product) {
+  if (Number.isSafeInteger(product.cookieCount) && product.cookieCount > 0) return product.cookieCount;
   const source = `${product.name || ''} ${product.variationName || ''}`;
-  const match = source.match(/(?:^|\D)(6|12|18|24)\s*(?:-| )?(?:pack|cookies?)(?:\D|$)/i);
+  const match = source.match(/(?:^|\D)(6|12|18|24)\s*(?:-\s*)?(?:pack|cookies?)(?:\D|$)/i);
   if (match) return Number(match[1]);
-  return /\bxl\b/i.test(source) ? 1 : 1;
+  if (/\b(?:xl|single)\b/i.test(source)) return 1;
+  throw new Error('unverified_cookie_quantity');
 }
 
 export function quote(items, catalog, discountBps = DISCOUNT_BPS, maxQuantityPerVariation = 50, maxCookiesPerOrder = Infinity, taxPolicy = {}) {
   if (!Array.isArray(items) || items.length < 1 || items.length > 40) throw new Error('invalid_items');
-  const lines = items.map(({ variationId, quantity }) => {
-    if (typeof variationId !== 'string' || !Number.isInteger(quantity) || quantity < 1 || quantity > maxQuantityPerVariation) throw new Error('invalid_line');
+  const quantities = new Map();
+  for (const { variationId, quantity } of items) {
+    if (typeof variationId !== 'string' || !Number.isInteger(quantity) || quantity < 1) throw new Error('invalid_line');
+    quantities.set(variationId, (quantities.get(variationId) || 0) + quantity);
+  }
+  const lines = [...quantities].map(([variationId, quantity]) => {
+    if (quantity > maxQuantityPerVariation) throw new Error('variation_quantity_exceeded');
     const product = catalog.find((entry) => entry.variationId === variationId && entry.eligible && entry.available);
     if (!product) throw new Error('unavailable_product');
     const baseCents = cents(product.priceCents) * quantity;
@@ -35,12 +42,28 @@ export function quote(items, catalog, discountBps = DISCOUNT_BPS, maxQuantityPer
   return { lines, cookieCount, retailCents, discountCents, subtotalCents, taxCents, totalCents: subtotalCents + taxCents, shippingCents: 0, taxStatus: taxable ? 'taxable' : taxPolicy.approved ? 'exempt_packaged_takeout' : 'tax_policy_not_approved' };
 }
 
-export function orderFingerprint(order) {
-  return JSON.stringify(order);
+export function canonicalJson(value) {
+  if (Array.isArray(value)) return `[${value.map(canonicalJson).join(',')}]`;
+  if (value && typeof value === 'object') return `{${Object.keys(value).sort().map((key) => `${JSON.stringify(key)}:${canonicalJson(value[key])}`).join(',')}}`;
+  return JSON.stringify(value);
+}
+
+async function sha256(value) {
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(canonicalJson(value)));
+  return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, '0')).join('');
+}
+
+export async function quoteConfirmation(input, value) {
+  return sha256({ version: 1, items: value.lines.map(({ variationId, quantity, baseCents, discountCents, cookieCount }) => ({ variationId, quantity, baseCents, discountCents, cookieCount })).sort((a, b) => a.variationId.localeCompare(b.variationId)), retailCents: value.retailCents, discountCents: value.discountCents, subtotalCents: value.subtotalCents, taxCents: value.taxCents, totalCents: value.totalCents, shippingCents: value.shippingCents, taxStatus: value.taxStatus, deliveryDate: input.deliveryDate, deliveryLocation: input.deliveryLocation });
+}
+
+export async function orderFingerprint(order) {
+  return sha256({ version: 1, order });
 }
 
 export function validateOrderInput(value) {
   if (!value || typeof value !== 'object' || !Array.isArray(value.items) || typeof value.customer?.name !== 'string' || typeof value.customer?.email !== 'string') throw new Error('invalid_order');
   if (value.customer.name.trim().length < 1 || value.customer.name.length > 120 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.customer.email)) throw new Error('invalid_customer');
-  return { items: value.items, customer: { name: value.customer.name.trim(), email: value.customer.email.trim().toLowerCase() }, deliveryDate: value.deliveryDate, deliveryLocation: value.deliveryLocation, fulfillmentAcknowledged: value.fulfillmentAcknowledged, notes: typeof value.notes === 'string' ? value.notes.slice(0, 500) : '' };
+  if (value.confirmedQuote !== undefined && (typeof value.confirmedQuote !== 'string' || !/^[a-f0-9]{64}$/.test(value.confirmedQuote))) throw new Error('invalid_confirmed_quote');
+  return { items: value.items, customer: { name: value.customer.name.trim(), email: value.customer.email.trim().toLowerCase() }, deliveryDate: value.deliveryDate, deliveryLocation: value.deliveryLocation, fulfillmentAcknowledged: value.fulfillmentAcknowledged, notes: typeof value.notes === 'string' ? value.notes.slice(0, 500) : '', confirmedQuote: value.confirmedQuote };
 }

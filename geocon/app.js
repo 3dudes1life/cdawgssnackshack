@@ -13,6 +13,7 @@ const CART_KEY = 'cdawgs-geocon-cart-v1';
 const cartItems = document.querySelector('#cart-items');
 const cartEmpty = document.querySelector('#cart-empty');
 const checkout = document.querySelector('#checkout');
+const resumePayment = document.querySelector('#resume-payment');
 const deliveryDate = document.querySelector('#delivery-date');
 const form = document.querySelector('#checkout-form');
 const toast = document.querySelector('#toast');
@@ -20,6 +21,7 @@ const accessGate = document.querySelector('#access-gate');
 const accessForm = document.querySelector('#access-form');
 const ACCESS_KEY = 'cdawgs-geocon-access-session';
 let catalogReady = false;
+let unresolvedCheckout = false;
 function announce(message) { toast.textContent = message; toast.classList.add('show'); setTimeout(() => toast.classList.remove('show'), 3600); }
 
 function updateCart() {
@@ -29,7 +31,7 @@ function updateCart() {
   document.querySelector('#retail-total').textContent = items.length ? currency.format(retail / 100) : '—';
   document.querySelector('#savings-total').textContent = items.length ? `−${currency.format(savings / 100)}` : '—';
   document.querySelector('#order-total').textContent = items.length ? currency.format((retail - savings) / 100) : '—';
-  checkout.disabled = !catalogReady || !items.length;
+  checkout.disabled = unresolvedCheckout || !catalogReady || !items.length;
   cartEmpty.hidden = Boolean(items.length);
   cartItems.hidden = !items.length;
   cartItems.replaceChildren(...items.map((item) => {
@@ -95,13 +97,16 @@ loadCatalog();
 
 const savedCheckout = JSON.parse(localStorage.getItem('cdawgs-geocon-checkout') || 'null');
 if (savedCheckout?.id && savedCheckout?.key) {
+  unresolvedCheckout = true;
   apiFetch(`/geocon/api/orders/${encodeURIComponent(savedCheckout.id)}`, { headers: { 'idempotency-key': savedCheckout.key } })
     .then(async (response) => response.ok ? response.json() : null)
-    .then((status) => { if (!status) return; if (status.stage === 'PAID') { localStorage.removeItem('cdawgs-geocon-checkout'); announce('Payment confirmed by Square. Your Mira Mesa office delivery request is being scheduled.'); } else if (status.paymentUrl) { announce('Your secure Square payment link is still available.'); } });
+    .then((status) => { if (!status) return; if (status.stage === 'PAID') { localStorage.removeItem('cdawgs-geocon-checkout'); unresolvedCheckout = false; updateCart(); announce('Payment confirmed by Square. Your Mira Mesa office delivery request is being scheduled.'); } else if (status.paymentUrl) { resumePayment.hidden = false; resumePayment.dataset.paymentUrl = status.paymentUrl; updateCart(); announce('Your secure Square payment link is still available. Resume payment to finish this checkout.'); } });
 }
+resumePayment.addEventListener('click', () => { const url = resumePayment.dataset.paymentUrl; if (url) window.location.assign(url); });
 
 accessForm.addEventListener('submit', (event) => {
   event.preventDefault();
+  if (unresolvedCheckout) { announce('Resume or complete the existing secure payment before starting another checkout.'); return; }
   apiFetch('/geocon/api/access', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code: document.querySelector('#access-code').value }) })
     .then(async (response) => ({ ok: response.ok, body: await response.json() }))
     .then(({ ok, body }) => { if (!ok) throw new Error(body.error || 'access_failed'); sessionStorage.setItem(ACCESS_KEY, body.session); loadCatalog(); })
@@ -113,7 +118,7 @@ form.addEventListener('submit', (event) => {
   if (!form.reportValidity() || !cart.size) return;
   const draft = { items: [...cart.values()].map(({ variationId, quantity }) => ({ variationId, quantity })), customer: { name: document.querySelector('#customer-name').value, email: document.querySelector('#customer-email').value }, deliveryDate: deliveryDate.value, deliveryLocation: 'GEOCON_MIRA_MESA', fulfillmentAcknowledged: document.querySelector('#fulfillment-acknowledgment').checked, notes: document.querySelector('#order-notes').value };
   const stored = JSON.parse(sessionStorage.getItem('cdawgs-geocon-checkout-draft') || 'null');
-  const same = stored && JSON.stringify(stored.payload) === JSON.stringify(draft);
+  const same = stored && JSON.stringify({ ...stored.payload, confirmedQuote: undefined }) === JSON.stringify(draft);
   const key = same ? stored.key : crypto.randomUUID();
   sessionStorage.setItem('cdawgs-geocon-checkout-draft', JSON.stringify({ key, payload: draft })); checkout.disabled = true;
   apiFetch('/geocon/api/quote', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(draft) })
@@ -125,7 +130,9 @@ form.addEventListener('submit', (event) => {
       document.querySelector('#order-total').textContent = currency.format(body.totalCents / 100);
       const detail = `Retail ${currency.format(body.retailCents / 100)}\nGEOCON savings −${currency.format(body.discountCents / 100)}\nTax ${currency.format(body.taxCents / 100)}\nOffice delivery $0.00\nTotal ${currency.format(body.totalCents / 100)}\nRequested delivery ${body.fulfillment.requestedDeliveryDate}\nExclusive GEOCON Mira Mesa office delivery.`;
       if (!window.confirm(`Confirm your authoritative order quote:\n\n${detail}`)) throw new Error('quote_not_confirmed');
-      return apiFetch('/geocon/api/orders', { method: 'POST', headers: { 'content-type': 'application/json', 'idempotency-key': key }, body: JSON.stringify(draft) });
+      const confirmedDraft = { ...draft, confirmedQuote: body.confirmation };
+      sessionStorage.setItem('cdawgs-geocon-checkout-draft', JSON.stringify({ key, payload: confirmedDraft }));
+      return apiFetch('/geocon/api/orders', { method: 'POST', headers: { 'content-type': 'application/json', 'idempotency-key': key }, body: JSON.stringify(confirmedDraft) });
     })
     .then(async (response) => ({ ok: response.ok, body: await response.json() }))
     .then(({ ok, body }) => { if (!ok) throw new Error(body.error || 'checkout_failed'); sessionStorage.removeItem('cdawgs-geocon-checkout-draft'); localStorage.setItem('cdawgs-geocon-checkout', JSON.stringify({ id: body.checkoutId, key, paymentUrl: body.paymentUrl })); announce('Order created. Opening Square secure payment…'); window.location.assign(body.paymentUrl); })

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { quote, validateOrderInput } from '../src/domain.js';
+import { cookieCountFor, orderFingerprint, quote, quoteConfirmation, validateOrderInput } from '../src/domain.js';
 import { fixtureCatalog } from '../src/fixtures.js';
 
 test('quotes an eligible fixture with a 15 percent integer-cent discount and zero shipping', () => {
@@ -10,7 +10,7 @@ test('quotes an eligible fixture with a 15 percent integer-cent discount and zer
 test('rejects unavailable or malformed lines', () => {
   assert.throws(() => quote([{ variationId: 'not-approved', quantity: 1 }], fixtureCatalog), /unavailable_product/);
   assert.throws(() => quote([{ variationId: 'fixture-red-velvet-12', quantity: 0 }], fixtureCatalog), /invalid_line/);
-  assert.throws(() => quote([{ variationId: 'fixture-red-velvet-12', quantity: 25 }], fixtureCatalog, 1500, 24), /invalid_line/);
+  assert.throws(() => quote([{ variationId: 'fixture-red-velvet-12', quantity: 25 }], fixtureCatalog, 1500, 24), /variation_quantity_exceeded/);
 });
 test('minimizes and validates customer data', () => {
   assert.deepEqual(validateOrderInput({ items: [], customer: { name: ' Caleb ', email: 'CALEB@example.com' }, notes: 'x' }).customer, { name: 'Caleb', email: 'caleb@example.com' });
@@ -24,4 +24,19 @@ test('calculates proposed exempt and taxable totals explicitly', () => {
 });
 test('enforces total cookie capacity across pack lines', () => {
   assert.throws(() => quote([{ variationId: 'fixture-red-velvet-12', quantity: 9 }], fixtureCatalog, 1500, 24, 96), /cookie_capacity_exceeded/);
+});
+test('aggregates duplicate variations before applying variation and 96-cookie limits', () => {
+  assert.throws(() => quote([{ variationId: 'fixture-red-velvet-12', quantity: 12 }, { variationId: 'fixture-red-velvet-12', quantity: 13 }], fixtureCatalog, 1500, 24, 96), /variation_quantity_exceeded/);
+  assert.throws(() => quote([{ variationId: 'fixture-red-velvet-12', quantity: 4 }, { variationId: 'fixture-red-velvet-12', quantity: 5 }], fixtureCatalog, 1500, 24, 96), /cookie_capacity_exceeded/);
+});
+test('fails closed when a retail variation has no verified pack quantity', () => {
+  assert.throws(() => cookieCountFor({ name: 'Ambiguous Cookies', variationName: 'Regular' }), /unverified_cookie_quantity/);
+  assert.equal(cookieCountFor({ name: 'Cookies', variationName: '6 - Pack' }), 6);
+});
+test('uses canonical cryptographic order and quote fingerprints without retaining raw customer data', async () => {
+  const input = validateOrderInput({ items: [{ variationId: 'fixture-red-velvet-12', quantity: 1 }], customer: { name: 'Caleb', email: 'caleb@example.com' }, deliveryDate: '2030-01-01', deliveryLocation: 'GEOCON_MIRA_MESA', fulfillmentAcknowledged: true });
+  const fingerprint = await orderFingerprint(input);
+  assert.match(fingerprint, /^[a-f0-9]{64}$/); assert.equal(fingerprint.includes('caleb'), false);
+  const value = quote(input.items, fixtureCatalog);
+  assert.equal(await quoteConfirmation(input, value), await quoteConfirmation({ ...input, customer: { name: 'Another Name', email: 'another@example.com' } }, value));
 });

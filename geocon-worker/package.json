@@ -4,7 +4,8 @@
   "type": "module",
   "scripts": {
     "test": "node --test test/domain.test.js test/lifecycle.test.js test/scheduling.test.js test/eligibility.test.js",
-    "test:runtime": "vitest run"
+    "test:runtime": "vitest run",
+    "test:browser": "node test/browser-checkout.mjs"
   },
   "devDependencies": {
     "@cloudflare/vitest-plugin": "1.10.3",

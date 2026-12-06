@@ -18,28 +18,35 @@ export function cookieCountFor(product) {
   throw new Error('unverified_cookie_quantity');
 }
 
-export function quote(items, catalog, discountBps = DISCOUNT_BPS, maxQuantityPerVariation = 50, maxCookiesPerOrder = Infinity, taxPolicy = {}) {
+export function quote(items, catalog, partnerDiscountBps = DISCOUNT_BPS, maxQuantityPerVariation = 50, maxCookiesPerOrder = Infinity, taxPolicy = {}, publicPromotionFor = () => undefined) {
   if (!Array.isArray(items) || items.length < 1 || items.length > 40) throw new Error('invalid_items');
   const quantities = new Map();
   for (const { variationId, quantity } of items) {
     if (typeof variationId !== 'string' || !Number.isInteger(quantity) || quantity < 1) throw new Error('invalid_line');
     quantities.set(variationId, (quantities.get(variationId) || 0) + quantity);
   }
-  const lines = [...quantities].map(([variationId, quantity]) => {
+  const prepared = [...quantities].map(([variationId, quantity]) => {
     if (quantity > maxQuantityPerVariation) throw new Error('variation_quantity_exceeded');
     const product = catalog.find((entry) => entry.variationId === variationId && entry.eligible && entry.available);
     if (!product) throw new Error('unavailable_product');
     const baseCents = cents(product.priceCents) * quantity;
-    return { variationId, name: product.name, quantity, cookieCount: cookieCountFor(product) * quantity, baseCents, discountCents: Math.round(baseCents * discountBps / 10000) };
+    return { variationId, name: product.name, quantity, product, cookieCount: cookieCountFor(product) * quantity, baseCents };
   });
-  const retailCents = lines.reduce((sum, line) => sum + line.baseCents, 0);
+  const retailCents = prepared.reduce((sum, line) => sum + line.baseCents, 0);
+  const lines = prepared.map(({ product, ...line }) => {
+    const publicPromotion = publicPromotionFor(product, line.quantity, retailCents);
+    const selected = publicPromotion && publicPromotion.discountBps >= partnerDiscountBps ? { discountBps: publicPromotion.discountBps, label: publicPromotion.label, source: 'public_promotion', promotionId: publicPromotion.id, promotionName: publicPromotion.name } : { discountBps: partnerDiscountBps, label: 'GEOCON Partner Savings', source: 'partner' };
+    return { ...line, ...selected, discountCents: Math.round(line.baseCents * selected.discountBps / 10000) };
+  });
   const discountCents = lines.reduce((sum, line) => sum + line.discountCents, 0);
   const cookieCount = lines.reduce((sum, line) => sum + line.cookieCount, 0);
   if (cookieCount > maxCookiesPerOrder) throw new Error('cookie_capacity_exceeded');
   const subtotalCents = retailCents - discountCents;
   const taxable = taxPolicy.mode === 'taxable';
   const taxCents = taxable ? Math.round(subtotalCents * Number(taxPolicy.rateBps || 0) / 10000) : 0;
-  return { lines, cookieCount, retailCents, discountCents, subtotalCents, taxCents, totalCents: subtotalCents + taxCents, shippingCents: 0, taxStatus: taxable ? 'taxable' : taxPolicy.approved ? 'exempt_packaged_takeout' : 'tax_policy_not_approved' };
+  const appliedDiscounts = [...new Map(lines.map((line) => [line.label, { label: line.label, source: line.source, discountBps: line.discountBps, discountCents: 0 }])).values()];
+  for (const line of lines) appliedDiscounts.find((discount) => discount.label === line.label).discountCents += line.discountCents;
+  return { lines, appliedDiscounts, cookieCount, retailCents, discountCents, subtotalCents, taxCents, totalCents: subtotalCents + taxCents, shippingCents: 0, taxStatus: taxable ? 'taxable' : taxPolicy.approved ? 'exempt_packaged_takeout' : 'tax_policy_not_approved' };
 }
 
 export function canonicalJson(value) {
@@ -54,7 +61,7 @@ async function sha256(value) {
 }
 
 export async function quoteConfirmation(input, value) {
-  return sha256({ version: 1, items: value.lines.map(({ variationId, quantity, baseCents, discountCents, cookieCount }) => ({ variationId, quantity, baseCents, discountCents, cookieCount })).sort((a, b) => a.variationId.localeCompare(b.variationId)), retailCents: value.retailCents, discountCents: value.discountCents, subtotalCents: value.subtotalCents, taxCents: value.taxCents, totalCents: value.totalCents, shippingCents: value.shippingCents, taxStatus: value.taxStatus, deliveryDate: input.deliveryDate, deliveryLocation: input.deliveryLocation });
+  return sha256({ version: 2, items: value.lines.map(({ variationId, quantity, baseCents, discountCents, cookieCount, discountBps, label, source, promotionId }) => ({ variationId, quantity, baseCents, discountCents, cookieCount, discountBps, label, source, promotionId })).sort((a, b) => a.variationId.localeCompare(b.variationId)), retailCents: value.retailCents, discountCents: value.discountCents, subtotalCents: value.subtotalCents, taxCents: value.taxCents, totalCents: value.totalCents, shippingCents: value.shippingCents, taxStatus: value.taxStatus, deliveryDate: input.deliveryDate, deliveryLocation: input.deliveryLocation });
 }
 
 export async function orderFingerprint(order) {

@@ -6,6 +6,11 @@
       "active": true,
       "businessName": "GEOCON",
       "discountBps": 1500,
+      "pricingPolicy": {
+        "mode": "best-eligible-non-stacking",
+        "publicPromotionSource": "square-online-supported-catalog-pricing-rules",
+        "ambiguousPromotion": "unavailable"
+      },
       "fulfillment": {
         "officeDelivery": true,
         "standardShipping": false,

@@ -24,6 +24,14 @@ export class SquareClient {
     const channel = this.env.SQUARE_PUBLIC_RETAIL_CHANNEL_ID;
     return items.flatMap((item) => (item.item_data?.variations || []).map((variation) => ({ variationId: variation.id, itemId: item.id, name: item.item_data.name, variationName: variation.item_variation_data?.name || 'Standard', description: item.item_data.description || '', priceCents: variation.item_variation_data?.price_money?.amount, eligible: isPublicRetailVariation(item, variation, channel), available: isPublicRetailVariation(item, variation, channel), imageId: item.item_data.image_ids?.[0] || null, categories: item.item_data.categories || [], modifiers: item.item_data.modifier_list_info || [] })));
   }
+  async promotionObjects() {
+    const objects = []; let cursor;
+    do {
+      const query = new URLSearchParams({ types: 'DISCOUNT,PRICING_RULE,PRODUCT_SET,TIME_PERIOD' }); if (cursor) query.set('cursor', cursor);
+      const page = await this.request(`/v2/catalog/list?${query}`); objects.push(...(page.objects || [])); cursor = page.cursor;
+    } while (cursor);
+    return objects;
+  }
   async locations() { return this.request('/v2/locations'); }
   async taxes() { return this.request('/v2/catalog/list?types=TAX'); }
   async inventory(variationIds) { return this.request('/v2/inventory/batch-retrieve-counts', 'POST', { catalog_object_ids: variationIds, location_ids: [this.env.SQUARE_LOCATION_ID] }); }
@@ -36,7 +44,8 @@ export class SquareClient {
     return created.customer;
   }
   async createOrder({ quote: value, customerId, idempotencyKey, referenceId, tax }) {
-    return this.request('/v2/orders', 'POST', { idempotency_key: idempotencyKey, order: { location_id: this.env.SQUARE_LOCATION_ID, reference_id: referenceId, customer_id: customerId, line_items: value.lines.map((line) => ({ catalog_object_id: line.variationId, quantity: String(line.quantity), base_price_money: { amount: line.baseCents / line.quantity, currency: 'USD' } })), discounts: [{ name: 'GEOCON employee discount', percentage: '15', scope: 'ORDER' }], taxes: tax ? [{ catalog_object_id: tax.squareTaxId, scope: 'ORDER' }] : [], pricing_options: { auto_apply_discounts: false, auto_apply_taxes: false } } });
+    const discounts = value.lines.map((line, index) => ({ uid: `discount-${index}`, name: line.label, percentage: String(line.discountBps / 100), scope: 'LINE_ITEM' }));
+    return this.request('/v2/orders', 'POST', { idempotency_key: idempotencyKey, order: { location_id: this.env.SQUARE_LOCATION_ID, reference_id: referenceId, customer_id: customerId, line_items: value.lines.map((line, index) => ({ catalog_object_id: line.variationId, quantity: String(line.quantity), base_price_money: { amount: line.baseCents / line.quantity, currency: 'USD' }, applied_discounts: [{ discount_uid: discounts[index].uid }] })), discounts, taxes: tax ? [{ catalog_object_id: tax.squareTaxId, scope: 'ORDER' }] : [], pricing_options: { auto_apply_discounts: false, auto_apply_taxes: false } } });
   }
   async createInvoice({ orderId, customerId, deliveryDate, deliveryLocation, dueDate, idempotencyKey }) {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(dueDate || '')) throw new Error('invalid_invoice_due_date');

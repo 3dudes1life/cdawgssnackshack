@@ -27,10 +27,10 @@ function announce(message) { toast.textContent = message; toast.classList.add('s
 function updateCart() {
   const items = [...cart.values()];
   const retail = items.reduce((sum, item) => sum + (item.priceCents * item.quantity), 0);
-  const savings = Math.round(retail * 0.15);
   document.querySelector('#retail-total').textContent = items.length ? currency.format(retail / 100) : '—';
-  document.querySelector('#savings-total').textContent = items.length ? `−${currency.format(savings / 100)}` : '—';
-  document.querySelector('#order-total').textContent = items.length ? currency.format((retail - savings) / 100) : '—';
+  document.querySelector('#savings-label').textContent = 'Best Available Price';
+  document.querySelector('#savings-total').textContent = items.length ? 'Confirm at checkout' : '—';
+  document.querySelector('#order-total').textContent = items.length ? 'Confirm at checkout' : '—';
   checkout.disabled = unresolvedCheckout || !catalogReady || !items.length;
   cartEmpty.hidden = Boolean(items.length);
   cartItems.hidden = !items.length;
@@ -80,7 +80,7 @@ function renderCatalog(items) {
     const content = document.createElement('div');
     const title = document.createElement('h3'); title.textContent = item.seasonal ? `Holiday Box · ${item.variationName}` : `${item.name} · ${item.variationName}`;
     const description = document.createElement('p'); description.textContent = item.description || '';
-    const price = document.createElement('strong'); price.textContent = `${currency.format(item.priceCents / 100)} retail · ${currency.format((item.priceCents - Math.round(item.priceCents * .15)) / 100)} GEOCON`;
+    const price = document.createElement('strong'); price.textContent = `${currency.format(item.priceCents / 100)} retail · Best Available Price at checkout`;
     const add = document.createElement('button'); add.type = 'button'; add.textContent = 'Add to cart';
     add.addEventListener('click', () => {
       const current = cart.get(item.variationId) || { ...item, quantity: 0 };
@@ -126,9 +126,11 @@ form.addEventListener('submit', (event) => {
     .then(({ ok, body }) => {
       if (!ok) throw new Error(body.error || 'quote_failed');
       document.querySelector('#retail-total').textContent = currency.format(body.retailCents / 100);
+      const labels = [...new Set((body.appliedDiscounts || []).map((discount) => discount.label))];
+      document.querySelector('#savings-label').textContent = labels.length === 1 ? labels[0] : 'Best Available Price';
       document.querySelector('#savings-total').textContent = `−${currency.format(body.discountCents / 100)}`;
       document.querySelector('#order-total').textContent = currency.format(body.totalCents / 100);
-      const detail = `Retail ${currency.format(body.retailCents / 100)}\nGEOCON savings −${currency.format(body.discountCents / 100)}\nTax ${currency.format(body.taxCents / 100)}\nOffice delivery $0.00\nTotal ${currency.format(body.totalCents / 100)}\nRequested delivery ${body.fulfillment.requestedDeliveryDate}\nExclusive GEOCON Mira Mesa office delivery.`;
+      const detail = `Retail ${currency.format(body.retailCents / 100)}\n${labels.length === 1 ? labels[0] : 'Best Available Price'} −${currency.format(body.discountCents / 100)}\nTax ${currency.format(body.taxCents / 100)}\nOffice delivery $0.00\nTotal ${currency.format(body.totalCents / 100)}\nRequested delivery ${body.fulfillment.requestedDeliveryDate}\nPartner discounts cannot be combined with other sales or promotions. Your best eligible price is automatically applied.\nExclusive GEOCON Mira Mesa office delivery.`;
       if (!window.confirm(`Confirm your authoritative order quote:\n\n${detail}`)) throw new Error('quote_not_confirmed');
       const confirmedDraft = { ...draft, confirmedQuote: body.confirmation };
       sessionStorage.setItem('cdawgs-geocon-checkout-draft', JSON.stringify({ key, payload: confirmedDraft }));

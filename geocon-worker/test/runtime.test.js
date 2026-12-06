@@ -54,9 +54,10 @@ describe('Worker runtime routes', () => {
     vi.stubGlobal('fetch', async (url, init = {}) => {
       const path = new URL(url).pathname; const body = init.body ? JSON.parse(init.body) : {};
       if (path.endsWith('/search-catalog-items')) return Response.json({ items: [item] });
+      if (path.endsWith('/catalog/list')) return Response.json({ objects: [] });
       if (path.endsWith('/customers/search')) return Response.json({ customers: [] });
       if (path === '/v2/customers') return Response.json({ customer: { id: 'CUSTOMER' } });
-      if (path === '/v2/orders') { orderWrites += 1; return Response.json({ order: { id: 'ORDER', total_money: { amount, currency: 'USD' } } }); }
+      if (path === '/v2/orders') { orderWrites += 1; expect(body.order.pricing_options.auto_apply_discounts).toBe(false); expect(body.order.discounts).toMatchObject([{ name: 'GEOCON Partner Savings', percentage: '15', scope: 'LINE_ITEM' }]); return Response.json({ order: { id: 'ORDER', total_money: { amount, currency: 'USD' } } }); }
       if (path === '/v2/invoices') { expect(body.invoice.payment_requests[0].due_date).toMatch(/^\d{4}-\d{2}-\d{2}$/); return Response.json({ invoice: { id: 'INVOICE', version: 1, payment_requests: [{ request_type: 'BALANCE', computed_amount_money: { amount, currency: 'USD' } }] } }); }
       if (path.endsWith('/publish')) return Response.json({ invoice: { id: 'INVOICE', public_url: 'https://square.test/pay/INVOICE', payment_requests: [{ request_type: 'BALANCE', computed_amount_money: { amount, currency: 'USD' } }] } });
       throw new Error(`unmocked ${path}`);

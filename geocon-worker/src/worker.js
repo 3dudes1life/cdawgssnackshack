@@ -1,6 +1,7 @@
 import { cookieCountFor, json, orderFingerprint, quote, quoteConfirmation, validateOrderInput } from './domain.js';
 import { fixtureCatalog } from './fixtures.js';
 import { SquareClient } from './square-client.js';
+import { bestPublicPromotion, decorateCatalogWithPromotions, publicPromotionPolicy } from './promotions.js';
 import eligibility from '../config/eligibility.json' with { type: 'json' };
 import availability from '../config/availability.json' with { type: 'json' };
 import taxPolicy from '../config/tax-policy.json' with { type: 'json' };
@@ -24,16 +25,18 @@ async function squareReferenceId(key) {
   return `GEOCON:${[...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, '0')).join('').slice(0, 32)}`;
 }
 async function catalog(env) {
-  const all = env.ORDER_MODE === 'fixture' ? fixtureCatalog : await new SquareClient(env).catalog();
-  return all.map((item) => {
+  const square = new SquareClient(env);
+  const [all, promotionObjects] = env.ORDER_MODE === 'fixture' ? [fixtureCatalog, []] : await Promise.all([square.catalog(), square.promotionObjects()]);
+  const promoted = decorateCatalogWithPromotions(all, publicPromotionPolicy(promotionObjects));
+  return promoted.map((item) => {
     let cookieCount;
     try { cookieCount = cookieCountFor(item); } catch { cookieCount = undefined; }
-    return { ...item, cookieCount, eligible: env.ORDER_MODE === 'sandbox' ? true : item.eligible, available: item.available && cookieCount !== undefined, seasonal: eligibility.featuredCollection.variationIds.includes(item.variationId) };
+    return { ...item, cookieCount, eligible: env.ORDER_MODE === 'sandbox' ? true : item.eligible, available: item.available && cookieCount !== undefined && !item.ambiguousPromotion, seasonal: eligibility.featuredCollection.variationIds.includes(item.variationId) };
   });
 }
 function taxForQuote() { return { mode: taxPolicy.active && taxPolicy.geoconTreatment === 'taxable' ? 'taxable' : 'exempt', rateBps: taxPolicy.taxableTestRateBps, approved: taxPolicy.active && taxPolicy.status === 'owner-approved-exempt-packaged-takeout' }; }
 function approvedTax() { return taxPolicy.active && taxPolicy.geoconTreatment === 'taxable' ? taxPolicy : undefined; }
-function quoted(input, inventory, env) { return quote(input.items, inventory, Number(env.GEOCON_DISCOUNT_BPS || 1500), availability.maxQuantityPerVariation, availability.maxCookiesPerOrder, taxForQuote()); }
+function quoted(input, inventory, partner) { return quote(input.items, inventory, Number(partner.discountBps || 1500), availability.maxQuantityPerVariation, availability.maxCookiesPerOrder, taxForQuote(), bestPublicPromotion); }
 function partnerFor(pathname) {
   const slug = pathname.split('/')[1];
   return partners.partners.find((partner) => partner.slug === slug && partner.active);
@@ -91,7 +94,7 @@ export default {
       if (request.method === 'POST' && url.pathname === '/geocon/api/quote') {
         if (!await env.IDEMPOTENCY.getByName(`quote:${clientAddress(request)}`).attemptPublic(Date.now(), 60000, 30)) return json(429, { error: 'quote_rate_limited' }, headers);
         const input = validateOrderInput(await request.json()); input.deliveryDate = validateDeliveryDate(input.deliveryDate, fulfillmentFor(partner)); requireExclusiveFulfillment(input, partner);
-        const value = quoted(input, await catalog(env), env);
+        const value = quoted(input, await catalog(env), partner);
         value.fulfillment = { requestedDeliveryDate: input.deliveryDate, status: 'REQUESTED_NOT_GUARANTEED', schedulingBeginsAfterPayment: true };
         return json(200, { ...value, confirmation: await quoteConfirmation(input, value) }, headers);
       }
@@ -106,7 +109,7 @@ export default {
         let record = begun.record;
         try {
           if (begun.state === 'new') {
-            const value = quoted(input, await catalog(env), env);
+            const value = quoted(input, await catalog(env), partner);
             value.fulfillment = { requestedDeliveryDate: input.deliveryDate, status: 'REQUESTED_NOT_GUARANTEED', schedulingBeginsAfterPayment: true };
             if (input.confirmedQuote !== await quoteConfirmation(input, value)) throw new Error('quote_confirmation_required');
             if (!['taxable', 'exempt_packaged_takeout'].includes(value.taxStatus) && env.ORDER_MODE !== 'sandbox') throw new Error('square_tax_configuration_required');

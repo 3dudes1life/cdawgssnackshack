@@ -5,6 +5,7 @@ This document is preparation only. The checked-in `production` environment keeps
 ## Build 6 evidence
 
 - Dynamic production eligibility reads the public retail channel on every catalog/quote/checkout request. It accepts only visible, non-archived cookie products with sellable fixed-price variations, and excludes `$24.99 DZ` internal/corporate labels. The snapshot count is evidence only, never an activation gate.
+- Cookie Partners uses the best eligible non-stacking price: the Worker reads supported active Square Online Catalog pricing rules and selects either the applicable public sale or the configured partner percentage, never both. Active automatic Square Online rules that cannot be evaluated safely make only their affected products unavailable. Square CalculateOrder does not apply Square Online-source rules outside that channel, so invoice-associated orders use one verified explicit line discount with Square automatic discounts disabled.
 - The six Christmas pack selections remain in the public channel: `344ZGJCMTMTJRL2FC5IOAMGF`, `AQUYHVFXPG3AFOVURCB6TFXU`, `UBXNDFGXSH6LAOR3SYYIQW7J`, `AQ3DUN5QM6F7E6HPAUSGTGVE`, `R6WIZNZWYAEMRD3QCBU6KP6N`, and `5WQQVLIGQVDGJKVXRW5P4EQW`.
 - Production location read-only verification: `L0575AEJH49FF` (C-Dawg's Snack Shack, active, USD).
 
@@ -42,6 +43,7 @@ Use a Square production token restricted to the catalog, customer, order, invoic
 ```
 
 5. Use a single open-access smoke test: verify catalog access, an authoritative quote, an unavailable-date rejection, a residential-location rejection, the required Mira Mesa acknowledgment, the 96-cookie rejection, and a checkout-specific payment-status read. Do not create a live invoice unless explicitly authorized.
+6. For a public-sale item and a regular item, verify the quote exposes one selected discount per line and that the best eligible price—not stacked discounts—is confirmed before any order is created.
 
 ## Kill switch and rollback
 

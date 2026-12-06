@@ -93,6 +93,13 @@ function renderCatalog(items) {
 
 loadCatalog();
 
+const savedCheckout = JSON.parse(localStorage.getItem('cdawgs-geocon-checkout') || 'null');
+if (savedCheckout?.id && savedCheckout?.key) {
+  apiFetch(`/geocon/api/orders/${encodeURIComponent(savedCheckout.id)}`, { headers: { 'idempotency-key': savedCheckout.key } })
+    .then(async (response) => response.ok ? response.json() : null)
+    .then((status) => { if (!status) return; if (status.stage === 'PAID') { localStorage.removeItem('cdawgs-geocon-checkout'); announce('Payment confirmed by Square. Your Mira Mesa office delivery request is being scheduled.'); } else if (status.paymentUrl) { announce('Your secure Square payment link is still available.'); } });
+}
+
 accessForm.addEventListener('submit', (event) => {
   event.preventDefault();
   apiFetch('/geocon/api/access', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code: document.querySelector('#access-code').value }) })
@@ -121,8 +128,7 @@ form.addEventListener('submit', (event) => {
       return apiFetch('/geocon/api/orders', { method: 'POST', headers: { 'content-type': 'application/json', 'idempotency-key': key }, body: JSON.stringify(draft) });
     })
     .then(async (response) => ({ ok: response.ok, body: await response.json() }))
-    .then(async (response) => ({ ok: response.ok, body: await response.json() }))
-    .then(({ ok, body }) => { if (!ok) throw new Error(body.error || 'checkout_failed'); sessionStorage.removeItem('cdawgs-geocon-checkout-draft'); localStorage.setItem('cdawgs-geocon-checkout', JSON.stringify({ id: body.checkoutId, paymentUrl: body.paymentUrl })); announce('Order created. Opening Square secure payment…'); window.location.assign(body.paymentUrl); })
+    .then(({ ok, body }) => { if (!ok) throw new Error(body.error || 'checkout_failed'); sessionStorage.removeItem('cdawgs-geocon-checkout-draft'); localStorage.setItem('cdawgs-geocon-checkout', JSON.stringify({ id: body.checkoutId, key, paymentUrl: body.paymentUrl })); announce('Order created. Opening Square secure payment…'); window.location.assign(body.paymentUrl); })
     .catch((error) => announce(`Checkout needs attention: ${error.message}`))
     .finally(() => { checkout.disabled = false; });
 });

@@ -89,7 +89,7 @@ export default {
       if (url.pathname.startsWith('/geocon/api/')) await requireSession(request, env);
       if (request.method === 'GET' && url.pathname === '/geocon/api/catalog') {
         const items = (await catalog(env)).filter((item) => item.eligible && item.available).map((item) => ({ ...item, imageUrl: item.imageId ? `https://api.cdawgssnackshack.com/geocon/api/image/${item.imageId}` : null }));
-        return json(200, { items, fulfillment: fulfillmentFor(partner) }, { ...headers, 'cache-control': 'private, max-age=60' });
+        return json(200, { items, fulfillment: fulfillmentFor(partner), pricing: { partnerDiscountBps: Number(partner.discountBps || 1500), partnerLabel: `${partner.businessName} Exclusive` } }, { ...headers, 'cache-control': 'private, max-age=60' });
       }
       if (request.method === 'POST' && url.pathname === '/geocon/api/quote') {
         if (!await env.IDEMPOTENCY.getByName(`quote:${clientAddress(request)}`).attemptPublic(Date.now(), 60000, 30)) return json(429, { error: 'quote_rate_limited' }, headers);

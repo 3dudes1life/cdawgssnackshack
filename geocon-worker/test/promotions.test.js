@@ -18,10 +18,10 @@ function catalogWithPromotion(options) { return decorateCatalogWithPromotions([r
 
 test('applies the 15 percent partner price when no public sale is active', () => {
   const result = quoteWith([regular], [{ variationId: regular.variationId, quantity: 1 }]);
-  assert.equal(result.totalCents, 2124); assert.equal(result.lines[0].label, 'GEOCON Partner Savings');
+  assert.equal(result.totalCents, 2124); assert.equal(result.lines[0].label, 'GEOCON Exclusive');
 });
 test('selects the best non-stacking public or partner percentage', () => {
-  for (const [percentage, expectedBps, expectedLabel] of [['10', 1500, 'GEOCON Partner Savings'], ['15', 1500, 'Holiday Sale'], ['20', 2000, 'Holiday Sale']]) {
+  for (const [percentage, expectedBps, expectedLabel] of [['10', 1500, 'GEOCON Exclusive'], ['15', 1500, 'GEOCON Exclusive'], ['20', 2000, 'Holiday Sale']]) {
     const catalog = catalogWithPromotion({ percentage }); const result = quoteWith(catalog, [{ variationId: holiday.variationId, quantity: 1 }]);
     assert.equal(result.lines[0].discountBps, expectedBps); assert.equal(result.lines[0].label, expectedLabel); assert.equal(result.discountCents, Math.round(2499 * expectedBps / 10000));
   }
@@ -29,7 +29,7 @@ test('selects the best non-stacking public or partner percentage', () => {
 test('does not apply expired or future public promotions', () => {
   for (const dates of [{ end: '2030-05-01' }, { start: '2030-07-01' }]) {
     const catalog = catalogWithPromotion(dates); const result = quoteWith(catalog, [{ variationId: holiday.variationId, quantity: 1 }]);
-    assert.equal(result.lines[0].label, 'GEOCON Partner Savings');
+    assert.equal(result.lines[0].label, 'GEOCON Exclusive');
   }
 });
 test('honors product and quantity or subtotal eligibility in mixed carts', () => {
@@ -57,6 +57,6 @@ test('binds selected promotion and cent rounding into the confirmed quote', asyn
   assert.equal(value.totalCents, 2124);
   const order = { deliveryDate: '2030-06-03', deliveryLocation: 'GEOCON_MIRA_MESA' };
   const confirmation = await quoteConfirmation(order, value);
-  value.lines[0].label = 'GEOCON Partner Savings';
+  value.lines[0].label = 'tampered-label';
   assert.notEqual(await quoteConfirmation(order, value), confirmation);
 });

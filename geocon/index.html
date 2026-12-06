@@ -6,83 +6,47 @@
     <meta name="robots" content="noindex,nofollow,noarchive">
     <meta name="googlebot" content="noindex,nofollow,noarchive">
     <meta http-equiv="Content-Security-Policy" content="connect-src 'self' https://api.cdawgssnackshack.com">
-    <title>GEOCON Employee Orders | C-Dawg's Snack Shack</title>
+    <title>GEOCON Orders | C-Dawg's Snack Shack</title>
     <link rel="icon" type="image/png" href="../favicon.png?v=2">
     <link rel="stylesheet" href="styles.css">
+    <link rel="stylesheet" href="safeguards.css">
   </head>
   <body>
+    <header class="site-header">
+      <a class="brand" href="../" aria-label="C-Dawg's Snack Shack home"><img src="../cdsnackshacklogo2.webp" alt="C-Dawg's Snack Shack"></a>
+      <nav aria-label="GEOCON menu"><a href="#holiday">Holiday gifting</a><a href="#everyday">Everyday cookies</a><a href="#how">How it works</a></nav>
+      <button id="cart-trigger" class="cart-trigger" type="button" aria-controls="cart-drawer" aria-expanded="false">Cart <span id="cart-count">0</span></button>
+    </header>
     <main>
-      <header class="hero">
-        <a class="brand" href="../" aria-label="C-Dawg's Snack Shack home">
-          <img src="../cdsnackshacklogo2.webp" alt="C-Dawg's Snack Shack">
-        </a>
-        <div class="eyebrow">GEOCON employee orders</div>
-        <h1>Your Snack Shack, at the office.</h1>
-        <p class="lede">Enjoy a permanent employee perk: <strong>15% off approved cookies</strong> and complimentary GEOCON office delivery or pickup.</p>
-        <div class="perks" aria-label="GEOCON ordering benefits">
-          <span>15% employee savings</span><span>Office delivery or pickup</span><span>No shipping address</span>
-        </div>
-      </header>
-
-      <section class="feature" aria-labelledby="seasonal-title">
-        <div>
-          <p class="kicker">Seasonal feature</p>
-          <h2 id="seasonal-title">Holiday Cookie Day</h2>
-          <p>The Christmas collection will appear here when its approved Square catalog items are available. The permanent GEOCON storefront stays open after the seasonal feature is changed or removed.</p>
-        </div>
-        <div class="photo-grid" aria-label="C-Dawg's Snack Shack cookie photography">
-          <img src="../cookiemacadamia.webp" alt="C-Dawg's Snack Shack cookie assortment">
-          <img src="../cookieredvelet.webp" alt="C-Dawg's Snack Shack cookie assortment">
-          <img src="../browncookiechoc.webp" alt="C-Dawg's Snack Shack cookie assortment">
-        </div>
+      <section class="hero" aria-labelledby="page-title">
+        <div class="hero-copy"><p class="eyebrow">Official GEOCON Cookie Partner · Mira Mesa</p><h1 id="page-title">Your workplace just got sweeter.</h1><p class="lede">Freshly baked cookies, exclusive GEOCON savings, and complimentary delivery to your Mira Mesa office.</p><p class="partner-benefit"><strong>15% Partner Savings</strong><span aria-hidden="true">·</span><strong>Free Office Delivery</strong></p><a class="button button-primary" href="#holiday">Shop Cookies</a><p class="hero-disclosure">Your best eligible price is applied automatically; partner savings do not stack with other sales.</p></div>
+        <div class="hero-art" aria-hidden="true"><img src="../browncookiechoc.webp" alt=""><div class="hero-note">Made fresh<br>for your team</div></div>
       </section>
-
-      <section id="access-gate" class="order-card" aria-labelledby="access-title" hidden>
-        <div><p class="kicker">GEOCON access</p><h2 id="access-title">Enter your employee access code</h2><p>This shared code protects the employee menu; no account or corporate email is required.</p></div>
-        <form id="access-form" class="checkout-form"><label>Access code<input id="access-code" autocomplete="off" required type="password"></label><button type="submit">Continue to menu</button></form>
+      <section id="holiday" class="catalog-section" aria-labelledby="holiday-title">
+        <div class="section-heading"><div><p class="eyebrow">Seasonal favorites</p><h2 id="holiday-title">Holiday cookie boxes</h2></div><p>Gift-ready assortments, freshly made for the office.</p></div>
+        <div id="seasonal-catalog" class="product-grid" aria-live="polite"></div>
       </section>
-
-      <section class="shop" aria-labelledby="shop-title">
-        <div class="section-heading">
-          <p class="kicker">The GEOCON menu</p>
-          <h2 id="shop-title">Fresh from the Snack Shack</h2>
-          <p id="catalog-status" role="status">Connecting to the approved catalog…</p>
-        </div>
-        <div id="catalog" class="catalog" aria-live="polite"><div class="catalog-loading" aria-label="Loading approved menu"><i></i><i></i><i></i></div></div>
+      <section id="everyday" class="catalog-section everyday" aria-labelledby="shop-title">
+        <div class="section-heading"><div><p class="eyebrow">The GEOCON menu</p><h2 id="shop-title">Everyday cookie favorites</h2></div><p id="catalog-status" role="status">Connecting to the approved Square catalog…</p></div>
+        <div id="catalog" class="product-grid" aria-live="polite"><div class="catalog-loading" aria-label="Loading approved menu"><i></i><i></i><i></i></div></div>
       </section>
-
-      <section class="order-card" aria-labelledby="order-title">
-        <div>
-          <p class="kicker">Your order</p>
-          <h2 id="order-title">Cart</h2>
-          <p id="cart-empty">Your cart is waiting for the approved catalog.</p>
-          <ul id="cart-items" hidden></ul>
-        </div>
-        <dl class="totals">
-          <div><dt>Retail</dt><dd id="retail-total">—</dd></div>
-          <div><dt id="savings-label">Best Available Price</dt><dd id="savings-total">—</dd></div>
-          <div class="total"><dt>GEOCON subtotal</dt><dd id="order-total">—</dd></div>
-        </dl>
-        <form id="checkout-form" class="checkout-form">
-          <label>Full name<input id="customer-name" name="name" autocomplete="name" required maxlength="120" placeholder="Your name"></label>
-          <label>Email<input id="customer-email" name="email" autocomplete="email" required type="email" placeholder="you@geocon.com"></label>
-          <label>Preferred office delivery date<select id="delivery-date" name="deliveryDate" required disabled><option value="">Choose an available weekday</option></select></label>
-          <label class="notes"><input id="fulfillment-acknowledgment" type="checkbox" required> I understand that my order will be delivered exclusively to the GEOCON Mira Mesa office.</label>
-          <label class="notes">Order notes <span>(optional)</span><textarea id="order-notes" name="notes" maxlength="500" placeholder="Pickup or delivery note"></textarea></label>
-          <button id="checkout" type="submit" disabled>Continue to secure payment</button>
-          <button id="resume-payment" type="button" hidden>Resume secure payment</button>
-        </form>
-        <p class="fine-print"><strong>Exclusive GEOCON Office Delivery:</strong> all orders are delivered exclusively to the GEOCON Mira Mesa office. Residential delivery and alternative shipping locations are unavailable. Your date is a request, not a guaranteed delivery commitment. Production scheduling begins after payment; if payment delay makes the requested date unavailable, we’ll ask you to reschedule.</p>
-        <p class="fine-print">Partner discounts cannot be combined with other sales or promotions. Your best eligible price is automatically applied.</p>
-      </section>
-
-      <section class="how-it-works" aria-labelledby="how-title">
-        <p class="kicker">Simple by design</p><h2 id="how-title">Order in three steps</h2>
-        <ol><li><strong>Choose</strong><span>Pick from the currently approved GEOCON menu.</span></li><li><strong>Confirm</strong><span>Review your employee savings and final total.</span></li><li><strong>Pay securely</strong><span>Square sends a protected payment link and receipt.</span></li></ol>
-      </section>
+      <section id="how" class="how-it-works" aria-labelledby="how-title"><p class="eyebrow">Simple by design</p><h2 id="how-title">Cookie day, sorted.</h2><ol><li><span>01</span><h3>Choose a box</h3><p>Pick an approved retail cookie or holiday assortment.</p></li><li><span>02</span><h3>Choose a weekday</h3><p>Select your requested Mira Mesa office delivery date.</p></li><li><span>03</span><h3>Pay securely</h3><p>Square payment starts production scheduling.</p></li></ol></section>
+      <section class="disclosures" aria-label="Ordering information"><p><strong>Exclusive GEOCON office delivery:</strong> Orders deliver only to the GEOCON Mira Mesa office, never to a residence or alternate address.</p><p><strong>Requested, not guaranteed:</strong> Production begins after confirmed payment. If payment delays make your date unavailable, we’ll ask you to reschedule. Allow at least 72 hours; weekdays only, up to 30 days ahead.</p><p>Partner savings do not stack with other sales. Your authoritative total is confirmed before secure payment. Packaged takeout cookie orders are currently treated as tax-exempt.</p></section>
     </main>
+    <aside id="cart-drawer" class="cart-drawer" aria-label="Your cart" aria-hidden="true">
+      <div class="cart-drawer-head"><div><p class="eyebrow">Your order</p><h2>Cookie cart</h2></div><button id="cart-close" class="icon-button" type="button" aria-label="Close cart">×</button></div>
+      <p id="cart-empty">Your cart is ready when you are.</p><ul id="cart-items" hidden></ul>
+      <div class="cart-totals"><dl><div><dt>Retail</dt><dd id="retail-total">—</dd></div><div><dt id="savings-label">Best available price</dt><dd id="savings-total">—</dd></div><div><dt>Tax</dt><dd id="tax-total">—</dd></div><div><dt>Office delivery</dt><dd>Complimentary</dd></div><div class="total"><dt>Final total</dt><dd id="order-total">—</dd></div></dl><button id="checkout-start" class="button button-primary" type="button" disabled>Checkout</button><button id="resume-payment" class="button button-secondary" type="button" hidden>Resume secure payment</button></div>
+    </aside><button id="drawer-backdrop" class="drawer-backdrop" type="button" tabindex="-1" aria-hidden="true"></button>
+    <dialog id="checkout-dialog" class="checkout-dialog" aria-labelledby="checkout-title"><div class="dialog-head"><div><p class="eyebrow">Secure checkout</p><h2 id="checkout-title">Request office delivery</h2></div><button class="icon-button dialog-close" type="button" aria-label="Close checkout">×</button></div><form id="checkout-form"><div class="checkout-columns"><div class="checkout-fields"><label>Full name<input id="customer-name" name="name" autocomplete="name" required maxlength="120" placeholder="Your name"></label><label>Email<input id="customer-email" name="email" autocomplete="email" required type="email" placeholder="you@example.com"></label><label>Preferred office delivery date<select id="delivery-date" name="deliveryDate" required disabled><option value="">Choose an available weekday</option></select></label><label class="acknowledgment"><input id="fulfillment-acknowledgment" type="checkbox" required> I understand this order is delivered exclusively to the GEOCON Mira Mesa office.</label><details class="notes-details"><summary>Order notes <small>Optional</small></summary><label><textarea id="order-notes" name="notes" maxlength="500" placeholder="Any useful office delivery note"></textarea></label></details></div><aside class="checkout-summary"><h3>Your order</h3><ul id="checkout-summary-items"></ul><dl><div><dt>Retail</dt><dd id="checkout-retail">—</dd></div><div><dt>Best available price</dt><dd id="checkout-savings">—</dd></div><div><dt>Tax</dt><dd id="checkout-tax">—</dd></div><div class="total"><dt>Final total</dt><dd id="checkout-total">—</dd></div></dl></aside></div><button id="checkout" class="button button-primary button-full" type="submit" disabled>Continue to Square</button><p class="fine-print">Your authoritative quote is confirmed here. Square secure payment opens immediately after you continue.</p></form></dialog>
     <div id="toast" class="toast" role="status" aria-live="polite"></div>
-    <footer><span>C-Dawg's Snack Shack · GEOCON employee storefront</span><a href="https://yasready.com" target="_blank" rel="noopener noreferrer">Designed &amp; Engineered by YasReady Dev.</a></footer>
+    <footer class="brand-footer">
+      <div class="footer-brand"><img src="../cdsnackshacklogo2.webp" alt="C-Dawg's Snack Shack"><div><h2>C-Dawg’s Snack Shack</h2><p>Small-batch. Handmade. Baked fresh in California.</p></div></div>
+      <nav class="footer-links" aria-label="C-Dawg's Snack Shack links"><a href="../">Home</a><a href="https://www.instagram.com/cdawgs_snackshack/" target="_blank" rel="noopener noreferrer">Instagram</a><a href="https://cdawgssnackshack.square.site/s/order#DBFJYTZNCX2QHYAKYFGKMAHJ" target="_blank" rel="noopener noreferrer">Shop Direct</a><a href="https://www.etsy.com/shop/CDawgsSnackShack" target="_blank" rel="noopener noreferrer">Etsy</a></nav>
+      <p class="partner-storefront">Official GEOCON Cookie Partner Storefront</p>
+      <p class="copyright">© 2026 C-Dawg’s Snack Shack. All rights reserved.</p>
+      <p class="developer-credit">Designed &amp; Engineered by <a href="https://yasready.com/" target="_blank" rel="noopener">YasReady Dev.</a></p>
+    </footer>
     <script src="app.js" defer></script>
   </body>
 </html>

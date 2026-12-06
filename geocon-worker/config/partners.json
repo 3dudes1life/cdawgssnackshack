@@ -8,6 +8,7 @@
       "discountBps": 1500,
       "pricingPolicy": {
         "mode": "best-eligible-non-stacking",
+        "partnerWinsEqualDiscount": true,
         "publicPromotionSource": "square-online-supported-catalog-pricing-rules",
         "ambiguousPromotion": "unavailable"
       },

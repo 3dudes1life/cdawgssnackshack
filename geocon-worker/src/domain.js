@@ -35,7 +35,7 @@ export function quote(items, catalog, partnerDiscountBps = DISCOUNT_BPS, maxQuan
   const retailCents = prepared.reduce((sum, line) => sum + line.baseCents, 0);
   const lines = prepared.map(({ product, ...line }) => {
     const publicPromotion = publicPromotionFor(product, line.quantity, retailCents);
-    const selected = publicPromotion && publicPromotion.discountBps >= partnerDiscountBps ? { discountBps: publicPromotion.discountBps, label: publicPromotion.label, source: 'public_promotion', promotionId: publicPromotion.id, promotionName: publicPromotion.name } : { discountBps: partnerDiscountBps, label: 'GEOCON Partner Savings', source: 'partner' };
+    const selected = publicPromotion && publicPromotion.discountBps > partnerDiscountBps ? { discountBps: publicPromotion.discountBps, label: publicPromotion.label, source: 'public_promotion', promotionId: publicPromotion.id, promotionName: publicPromotion.name } : { discountBps: partnerDiscountBps, label: 'GEOCON Exclusive', source: 'partner' };
     return { ...line, ...selected, discountCents: Math.round(line.baseCents * selected.discountBps / 10000) };
   });
   const discountCents = lines.reduce((sum, line) => sum + line.discountCents, 0);

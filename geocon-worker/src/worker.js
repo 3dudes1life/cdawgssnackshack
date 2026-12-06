@@ -52,14 +52,32 @@ export default {
         if (env.ORDER_MODE !== 'sandbox') return json(403, { error: 'order_submission_disabled' }, headers);
         const input = validateOrderInput(await request.json()); const key = idempotencyKey(request);
         const value = quote(input.items, await catalog(env), Number(env.GEOCON_DISCOUNT_BPS || 1500));
-        if (value.taxStatus !== 'configured') return json(409, { error: 'square_tax_configuration_required', quote: value }, headers);
+        if (value.taxStatus !== 'configured' && env.ORDER_MODE !== 'sandbox') return json(409, { error: 'square_tax_configuration_required', quote: value }, headers);
         const fingerprint = orderFingerprint(input); const state = env.IDEMPOTENCY.getByName(`order:${key}`); const begun = await state.begin(fingerprint);
         if (begun.state === 'complete') return json(200, begun.result, headers);
         if (begun.state === 'in_progress') return json(409, { error: 'order_in_progress' }, headers);
+        await state.update({ stage: 'QUOTE_VALIDATED', quote: value });
+        const square = new SquareClient(env);
+        const customer = await square.findOrCreateCustomer({ ...input.customer, idempotencyKey: `${key}:customer` });
+        await state.update({ stage: 'CUSTOMER_RESOLVED', customerId: customer.id });
+        const order = await square.createOrder({ quote: value, customerId: customer.id, idempotencyKey: `${key}:order`, referenceId: `GEOCON:${key}` });
+        await state.update({ stage: 'ORDER_CREATED', squareOrderId: order.order.id });
+        const draft = await square.createInvoice({ orderId: order.order.id, customerId: customer.id, idempotencyKey: `${key}:invoice` });
+        await state.update({ stage: 'INVOICE_CREATED', squareInvoiceId: draft.invoice.id, invoiceVersion: draft.invoice.version });
+        const published = await square.publishInvoice({ invoiceId: draft.invoice.id, version: draft.invoice.version, idempotencyKey: `${key}:publish` });
+        const result = { checkoutId: key, stage: 'AWAITING_PAYMENT', orderId: order.order.id, invoiceId: published.invoice.id, paymentUrl: published.invoice.public_url, quote: value };
+        await state.complete(result);
+        return json(201, result, headers);
       }
       if (request.method === 'GET' && url.pathname.startsWith('/geocon/api/orders/')) {
         if (env.ORDER_MODE !== 'sandbox') return json(403, { error: 'status_lookup_disabled' }, headers);
-        return json(501, { error: 'status_lookup_requires_authorized_order_token' }, headers);
+        const key = url.pathname.split('/').pop(); const supplied = request.headers.get('idempotency-key');
+        if (supplied !== key) return json(403, { error: 'checkout_authorization_required' }, headers);
+        const record = await env.IDEMPOTENCY.getByName(`order:${key}`).read();
+        if (!record?.result) return json(404, { error: 'checkout_not_found' }, headers);
+        const invoice = await new SquareClient(env).invoice(record.result.invoiceId);
+        const paid = invoice.invoice.status === 'PAID';
+        return json(200, { checkoutId: key, stage: paid ? 'PAID' : record.result.stage, paymentStatus: invoice.invoice.status, paymentUrl: paid ? undefined : invoice.invoice.public_url, orderId: record.result.orderId }, headers);
       }
       return json(404, { error: 'not_found' }, headers);
     } catch (error) {

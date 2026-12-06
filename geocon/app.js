@@ -3,7 +3,7 @@
  * A future server-side endpoint must return only GEOCON-approved catalog items and
  * calculate checkout totals authoritatively with Square.
  */
-const API_ORIGIN = location.hostname === '127.0.0.1' ? 'http://127.0.0.1:8791' : '';
+const API_ORIGIN = location.hostname === '127.0.0.1' ? 'http://127.0.0.1:8791' : 'https://api.cdawgssnackshack.com';
 const CATALOG_ENDPOINT = `${API_ORIGIN}/geocon/api/catalog`;
 const currency = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' });
 const catalog = document.querySelector('#catalog');

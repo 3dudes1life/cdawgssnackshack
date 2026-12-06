@@ -18,7 +18,7 @@
     "production": {
       "name": "cdawgs-geocon-api-production",
       "workers_dev": false,
-      "routes": [{ "pattern": "cdawgssnackshack.com/geocon/api/*", "zone_name": "cdawgssnackshack.com" }],
+      "routes": [{ "pattern": "api.cdawgssnackshack.com", "custom_domain": true }],
       "secrets": { "required": ["SQUARE_ACCESS_TOKEN"] },
       "vars": {
         "PUBLIC_ORIGIN": "https://cdawgssnackshack.com",

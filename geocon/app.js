@@ -4,6 +4,7 @@
  * calculate checkout totals authoritatively with Square.
  */
 const CATALOG_ENDPOINT = '/geocon/api/catalog';
+const API_ORIGIN = location.hostname === '127.0.0.1' ? 'http://127.0.0.1:8791' : '';
 const currency = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' });
 const catalog = document.querySelector('#catalog');
 const status = document.querySelector('#catalog-status');
@@ -80,5 +81,10 @@ fetch(CATALOG_ENDPOINT, { headers: { Accept: 'application/json' } })
 form.addEventListener('submit', (event) => {
   event.preventDefault();
   if (!form.reportValidity() || !cart.size) return;
-  announce('Your secure Square checkout will open after the final catalog and tax validation.');
+  const key = crypto.randomUUID(); checkout.disabled = true;
+  fetch(`${API_ORIGIN}/geocon/api/orders`, { method: 'POST', headers: { 'content-type': 'application/json', 'idempotency-key': key }, body: JSON.stringify({ items: [...cart.values()].map(({ variationId, quantity }) => ({ variationId, quantity })), customer: { name: document.querySelector('#customer-name').value, email: document.querySelector('#customer-email').value }, notes: document.querySelector('#order-notes').value }) })
+    .then(async (response) => ({ ok: response.ok, body: await response.json() }))
+    .then(({ ok, body }) => { if (!ok) throw new Error(body.error || 'checkout_failed'); localStorage.setItem('cdawgs-geocon-checkout', JSON.stringify({ id: body.checkoutId, paymentUrl: body.paymentUrl })); announce('Order created. Opening Square secure payment…'); window.location.assign(body.paymentUrl); })
+    .catch((error) => announce(`Checkout needs attention: ${error.message}`))
+    .finally(() => { checkout.disabled = false; });
 });

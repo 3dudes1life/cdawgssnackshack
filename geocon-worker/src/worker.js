@@ -13,7 +13,7 @@ async function catalog(env) {
   return all.map((item) => ({ ...item, eligible: env.ORDER_MODE === 'fixture' ? item.eligible : approved.has(item.variationId), seasonal: eligibility.featuredCollection.variationIds.includes(item.variationId) }));
 }
 function partnerFor(pathname) {
-  const slug = pathname.split('/')[2];
+  const slug = pathname.split('/')[1];
   return partners.partners.find((partner) => partner.slug === slug && partner.active);
 }
 

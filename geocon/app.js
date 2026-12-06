@@ -3,8 +3,8 @@
  * A future server-side endpoint must return only GEOCON-approved catalog items and
  * calculate checkout totals authoritatively with Square.
  */
-const CATALOG_ENDPOINT = '/geocon/api/catalog';
 const API_ORIGIN = location.hostname === '127.0.0.1' ? 'http://127.0.0.1:8791' : '';
+const CATALOG_ENDPOINT = `${API_ORIGIN}/geocon/api/catalog`;
 const currency = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' });
 const catalog = document.querySelector('#catalog');
 const status = document.querySelector('#catalog-status');
@@ -81,10 +81,14 @@ fetch(CATALOG_ENDPOINT, { headers: { Accept: 'application/json' } })
 form.addEventListener('submit', (event) => {
   event.preventDefault();
   if (!form.reportValidity() || !cart.size) return;
-  const key = crypto.randomUUID(); checkout.disabled = true;
-  fetch(`${API_ORIGIN}/geocon/api/orders`, { method: 'POST', headers: { 'content-type': 'application/json', 'idempotency-key': key }, body: JSON.stringify({ items: [...cart.values()].map(({ variationId, quantity }) => ({ variationId, quantity })), customer: { name: document.querySelector('#customer-name').value, email: document.querySelector('#customer-email').value }, notes: document.querySelector('#order-notes').value }) })
+  const draft = { items: [...cart.values()].map(({ variationId, quantity }) => ({ variationId, quantity })), customer: { name: document.querySelector('#customer-name').value, email: document.querySelector('#customer-email').value }, notes: document.querySelector('#order-notes').value };
+  const stored = JSON.parse(sessionStorage.getItem('cdawgs-geocon-checkout-draft') || 'null');
+  const same = stored && JSON.stringify(stored.payload) === JSON.stringify(draft);
+  const key = same ? stored.key : crypto.randomUUID();
+  sessionStorage.setItem('cdawgs-geocon-checkout-draft', JSON.stringify({ key, payload: draft })); checkout.disabled = true;
+  fetch(`${API_ORIGIN}/geocon/api/orders`, { method: 'POST', headers: { 'content-type': 'application/json', 'idempotency-key': key }, body: JSON.stringify(draft) })
     .then(async (response) => ({ ok: response.ok, body: await response.json() }))
-    .then(({ ok, body }) => { if (!ok) throw new Error(body.error || 'checkout_failed'); localStorage.setItem('cdawgs-geocon-checkout', JSON.stringify({ id: body.checkoutId, paymentUrl: body.paymentUrl })); announce('Order created. Opening Square secure payment…'); window.location.assign(body.paymentUrl); })
+    .then(({ ok, body }) => { if (!ok) throw new Error(body.error || 'checkout_failed'); sessionStorage.removeItem('cdawgs-geocon-checkout-draft'); localStorage.setItem('cdawgs-geocon-checkout', JSON.stringify({ id: body.checkoutId, paymentUrl: body.paymentUrl })); announce('Order created. Opening Square secure payment…'); window.location.assign(body.paymentUrl); })
     .catch((error) => announce(`Checkout needs attention: ${error.message}`))
     .finally(() => { checkout.disabled = false; });
 });

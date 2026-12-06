@@ -10,7 +10,7 @@ function idempotencyKey(request) { const key = request.headers.get('idempotency-
 async function catalog(env) {
   const all = env.ORDER_MODE === 'fixture' ? fixtureCatalog : await new SquareClient(env).catalog();
   const approved = new Set(eligibility.eligibleVariationIds);
-  return all.map((item) => ({ ...item, eligible: env.ORDER_MODE === 'fixture' ? item.eligible : approved.has(item.variationId), seasonal: eligibility.featuredCollection.variationIds.includes(item.variationId) }));
+  return all.map((item) => ({ ...item, eligible: env.ORDER_MODE === 'sandbox' ? true : env.ORDER_MODE === 'fixture' ? item.eligible : approved.has(item.variationId), seasonal: eligibility.featuredCollection.variationIds.includes(item.variationId) }));
 }
 function partnerFor(pathname) {
   const slug = pathname.split('/')[1];

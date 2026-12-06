@@ -8,6 +8,7 @@ const currency = new Intl.NumberFormat('en-US', { style: 'currency', currency: '
 const catalog = document.querySelector('#catalog');
 const status = document.querySelector('#catalog-status');
 const cart = new Map();
+const CART_KEY = 'cdawgs-geocon-cart-v1';
 const cartItems = document.querySelector('#cart-items');
 const cartEmpty = document.querySelector('#cart-empty');
 const checkout = document.querySelector('#checkout');
@@ -31,6 +32,7 @@ function updateCart() {
     row.textContent = `${item.quantity} × ${item.name}`;
     return row;
   }));
+  localStorage.setItem(CART_KEY, JSON.stringify(items.map(({ variationId, quantity }) => ({ variationId, quantity }))));
 }
 
 function safeImage(url) {
@@ -50,6 +52,7 @@ function renderCatalog(items) {
   if (!Array.isArray(items) || !items.length) return renderUnavailable();
   catalogReady = true; updateCart();
   status.textContent = 'Today’s approved GEOCON menu';
+  const saved = new Map(JSON.parse(localStorage.getItem(CART_KEY) || '[]').map((line) => [line.variationId, line.quantity]));
   catalog.replaceChildren(...items.filter((item) => Number.isInteger(item.priceCents) && item.priceCents >= 0 && item.name).map((item) => {
     const card = document.createElement('article'); card.className = 'product';
     const image = document.createElement('img'); image.src = safeImage(item.imageUrl); image.alt = '';
@@ -63,8 +66,10 @@ function renderCatalog(items) {
       current.quantity += 1; cart.set(item.variationId, current); updateCart();
     });
     content.append(title, description, price, document.createElement('br'), add); card.append(image, content);
+    if (saved.has(item.variationId)) cart.set(item.variationId, { ...item, quantity: saved.get(item.variationId) });
     return card;
   }));
+  updateCart();
 }
 
 fetch(CATALOG_ENDPOINT, { headers: { Accept: 'application/json' } })

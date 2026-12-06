@@ -22,7 +22,7 @@ export class OrderIdempotency extends DurableObject {
   constructor(ctx, env) { super(ctx, env); this.ctx = ctx; }
   async begin(fingerprint) {
     const existing = await this.ctx.storage.get('record');
-    if (existing?.fingerprint !== fingerprint) throw new Error('idempotency_key_reused');
+    if (existing && existing.fingerprint !== fingerprint) throw new Error('idempotency_key_reused');
     if (existing?.result) return { state: 'complete', result: existing.result };
     if (existing) return { state: 'in_progress' };
     await this.ctx.storage.put('record', { fingerprint, createdAt: Date.now() });

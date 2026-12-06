@@ -15,7 +15,8 @@ export class SquareClient {
       const page = await this.request('/v2/catalog/search-catalog-items', 'POST', { cursor, limit: 100, product_types: ['REGULAR', 'APPOINTMENTS_SERVICE'] });
       items.push(...(page.items || [])); cursor = page.cursor;
     } while (cursor);
-    return items.flatMap((item) => (item.item_data?.variations || []).map((variation) => ({ variationId: variation.id, itemId: item.id, name: `${item.item_data.name} — ${variation.item_variation_data?.name || 'Standard'}`, description: item.item_data.description || '', priceCents: variation.item_variation_data?.price_money?.amount, eligible: false, available: true, imageUrl: item.item_data.image_ids?.[0] ? `/v2/catalog/image/${item.item_data.image_ids[0]}` : null, categories: item.item_data.categories || [], modifiers: item.item_data.modifier_list_info || [] }))).filter((item) => Number.isSafeInteger(item.priceCents));
+    const channel = this.env.SQUARE_PUBLIC_RETAIL_CHANNEL_ID;
+    return items.filter((item) => !channel || item.item_data?.channels?.includes(channel)).flatMap((item) => (item.item_data?.variations || []).filter((variation) => !channel || variation.item_variation_data?.channels?.includes(channel)).map((variation) => ({ variationId: variation.id, itemId: item.id, name: item.item_data.name, variationName: variation.item_variation_data?.name || 'Standard', description: item.item_data.description || '', priceCents: variation.item_variation_data?.price_money?.amount, eligible: false, available: variation.item_variation_data?.pricing_type === 'FIXED_PRICING' && Number.isSafeInteger(variation.item_variation_data?.price_money?.amount) && variation.item_variation_data.price_money.amount > 0, imageUrl: item.item_data.image_ids?.[0] ? `/v2/catalog/image/${item.item_data.image_ids[0]}` : null, categories: item.item_data.categories || [], modifiers: item.item_data.modifier_list_info || [] })));
   }
   async locations() { return this.request('/v2/locations'); }
   async taxes() { return this.request('/v2/catalog/list?types=TAX'); }
@@ -27,8 +28,8 @@ export class SquareClient {
     const created = await this.request('/v2/customers', 'POST', { idempotency_key: idempotencyKey, given_name: givenName, family_name: rest.join(' '), email_address: email, reference_id: 'GEOCON' });
     return created.customer;
   }
-  async createOrder({ quote: value, customerId, idempotencyKey, referenceId }) {
-    return this.request('/v2/orders', 'POST', { idempotency_key: idempotencyKey, order: { location_id: this.env.SQUARE_LOCATION_ID, reference_id: referenceId, customer_id: customerId, line_items: value.lines.map((line) => ({ catalog_object_id: line.variationId, quantity: String(line.quantity), base_price_money: { amount: line.baseCents / line.quantity, currency: 'USD' } })), discounts: [{ name: 'GEOCON employee discount', percentage: '15', scope: 'ORDER' }], pricing_options: { auto_apply_discounts: false, auto_apply_taxes: false } } });
+  async createOrder({ quote: value, customerId, idempotencyKey, referenceId, tax }) {
+    return this.request('/v2/orders', 'POST', { idempotency_key: idempotencyKey, order: { location_id: this.env.SQUARE_LOCATION_ID, reference_id: referenceId, customer_id: customerId, line_items: value.lines.map((line) => ({ catalog_object_id: line.variationId, quantity: String(line.quantity), base_price_money: { amount: line.baseCents / line.quantity, currency: 'USD' } })), discounts: [{ name: 'GEOCON employee discount', percentage: '15', scope: 'ORDER' }], taxes: tax ? [{ catalog_object_id: tax.squareTaxId, scope: 'ORDER' }] : [], pricing_options: { auto_apply_discounts: false, auto_apply_taxes: false } } });
   }
   async createInvoice({ orderId, customerId, deliveryDate, idempotencyKey }) {
     const dueDate = new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10);

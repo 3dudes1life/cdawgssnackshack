@@ -1,6 +1,9 @@
 {
   "schemaVersion": 1,
-  "description": "Owner-reviewable allowlist. Keep empty until Square catalog IDs are read and explicitly approved.",
+  "description": "Production allowlist must match the owner-approved public Square Online channel snapshot. Build 6 inspection found 25 channel items and 68 valid fixed-price variations, while the retained baseline says 25/67; keep empty until the one-variation discrepancy is resolved.",
+  "publicRetailChannelId": "CH_MWZibv89GC1ETPB1NCtgbsx9sCW6ZZQqepAonVR29945o",
+  "expectedProductCount": 25,
+  "expectedVariationCount": 67,
   "featuredCollection": { "name": "Christmas", "variationIds": [] },
   "eligibleVariationIds": []
 }

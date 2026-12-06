@@ -16,3 +16,12 @@ test('minimizes and validates customer data', () => {
   assert.deepEqual(validateOrderInput({ items: [], customer: { name: ' Caleb ', email: 'CALEB@example.com' }, notes: 'x' }).customer, { name: 'Caleb', email: 'caleb@example.com' });
   assert.throws(() => validateOrderInput({ customer: { name: '', email: 'bad' }, items: [] }), /invalid_customer/);
 });
+test('calculates proposed exempt and taxable totals explicitly', () => {
+  const exempt = quote([{ variationId: 'fixture-red-velvet-12', quantity: 1 }], fixtureCatalog, 1500, 24, 96, { mode: 'exempt' });
+  const taxable = quote([{ variationId: 'fixture-red-velvet-12', quantity: 1 }], fixtureCatalog, 1500, 24, 96, { mode: 'taxable', rateBps: 775 });
+  assert.equal(exempt.taxCents, 0); assert.equal(exempt.totalCents, 2040);
+  assert.equal(taxable.taxCents, 158); assert.equal(taxable.totalCents, 2198);
+});
+test('enforces total cookie capacity across pack lines', () => {
+  assert.throws(() => quote([{ variationId: 'fixture-red-velvet-12', quantity: 9 }], fixtureCatalog, 1500, 24, 96), /cookie_capacity_exceeded/);
+});

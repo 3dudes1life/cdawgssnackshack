@@ -16,6 +16,9 @@ const checkout = document.querySelector('#checkout');
 const deliveryDate = document.querySelector('#delivery-date');
 const form = document.querySelector('#checkout-form');
 const toast = document.querySelector('#toast');
+const accessGate = document.querySelector('#access-gate');
+const accessForm = document.querySelector('#access-form');
+const ACCESS_KEY = 'cdawgs-geocon-access-session';
 let catalogReady = false;
 function announce(message) { toast.textContent = message; toast.classList.add('show'); setTimeout(() => toast.classList.remove('show'), 3600); }
 
@@ -49,6 +52,14 @@ function renderUnavailable() {
   status.textContent = 'The GEOCON menu will appear once the approved Square catalog connection is activated.';
   catalog.innerHTML = '<div class="catalog-empty"><strong>Menu setup in progress</strong><br>Product availability and prices are not shown until they are verified by Square.</div>';
 }
+function sessionHeaders() { const session = sessionStorage.getItem(ACCESS_KEY); return session ? { 'x-geocon-session': session } : {}; }
+function apiFetch(path, options = {}) { return fetch(`${API_ORIGIN}${path}`, { ...options, headers: { ...sessionHeaders(), ...(options.headers || {}) } }); }
+function loadCatalog() {
+  apiFetch('/geocon/api/catalog', { headers: { Accept: 'application/json' } })
+    .then((response) => { if (response.status === 401) { accessGate.hidden = false; throw new Error('access_required'); } return response.ok ? response.json() : Promise.reject(response.status); })
+    .then((payload) => { accessGate.hidden = true; renderDeliveryDates(payload.fulfillment); renderCatalog(payload.items); })
+    .catch((error) => { if (error.message !== 'access_required') renderUnavailable(); });
+}
 
 function renderDeliveryDates(fulfillment) {
   const dates = Array.isArray(fulfillment?.availableDates) ? fulfillment.availableDates : [];
@@ -80,10 +91,15 @@ function renderCatalog(items) {
   updateCart();
 }
 
-fetch(CATALOG_ENDPOINT, { headers: { Accept: 'application/json' } })
-  .then((response) => response.ok ? response.json() : Promise.reject(response.status))
-  .then((payload) => { renderDeliveryDates(payload.fulfillment); renderCatalog(payload.items); })
-  .catch(renderUnavailable);
+loadCatalog();
+
+accessForm.addEventListener('submit', (event) => {
+  event.preventDefault();
+  apiFetch('/geocon/api/access', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code: document.querySelector('#access-code').value }) })
+    .then(async (response) => ({ ok: response.ok, body: await response.json() }))
+    .then(({ ok, body }) => { if (!ok) throw new Error(body.error || 'access_failed'); sessionStorage.setItem(ACCESS_KEY, body.session); loadCatalog(); })
+    .catch((error) => announce(`Access needs attention: ${error.message}`));
+});
 
 form.addEventListener('submit', (event) => {
   event.preventDefault();
@@ -93,7 +109,7 @@ form.addEventListener('submit', (event) => {
   const same = stored && JSON.stringify(stored.payload) === JSON.stringify(draft);
   const key = same ? stored.key : crypto.randomUUID();
   sessionStorage.setItem('cdawgs-geocon-checkout-draft', JSON.stringify({ key, payload: draft })); checkout.disabled = true;
-  fetch(`${API_ORIGIN}/geocon/api/orders`, { method: 'POST', headers: { 'content-type': 'application/json', 'idempotency-key': key }, body: JSON.stringify(draft) })
+  apiFetch('/geocon/api/orders', { method: 'POST', headers: { 'content-type': 'application/json', 'idempotency-key': key }, body: JSON.stringify(draft) })
     .then(async (response) => ({ ok: response.ok, body: await response.json() }))
     .then(({ ok, body }) => { if (!ok) throw new Error(body.error || 'checkout_failed'); sessionStorage.removeItem('cdawgs-geocon-checkout-draft'); localStorage.setItem('cdawgs-geocon-checkout', JSON.stringify({ id: body.checkoutId, paymentUrl: body.paymentUrl })); announce('Order created. Opening Square secure payment…'); window.location.assign(body.paymentUrl); })
     .catch((error) => announce(`Checkout needs attention: ${error.message}`))

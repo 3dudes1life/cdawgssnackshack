@@ -9,18 +9,30 @@ export function cents(value) {
   return value;
 }
 
-export function quote(items, catalog, discountBps = DISCOUNT_BPS, maxQuantityPerVariation = 50) {
+export function cookieCountFor(product) {
+  const source = `${product.name || ''} ${product.variationName || ''}`;
+  const match = source.match(/(?:^|\D)(6|12|18|24)\s*(?:-| )?(?:pack|cookies?)(?:\D|$)/i);
+  if (match) return Number(match[1]);
+  return /\bxl\b/i.test(source) ? 1 : 1;
+}
+
+export function quote(items, catalog, discountBps = DISCOUNT_BPS, maxQuantityPerVariation = 50, maxCookiesPerOrder = Infinity, taxPolicy = {}) {
   if (!Array.isArray(items) || items.length < 1 || items.length > 40) throw new Error('invalid_items');
   const lines = items.map(({ variationId, quantity }) => {
     if (typeof variationId !== 'string' || !Number.isInteger(quantity) || quantity < 1 || quantity > maxQuantityPerVariation) throw new Error('invalid_line');
     const product = catalog.find((entry) => entry.variationId === variationId && entry.eligible && entry.available);
     if (!product) throw new Error('unavailable_product');
     const baseCents = cents(product.priceCents) * quantity;
-    return { variationId, name: product.name, quantity, baseCents, discountCents: Math.round(baseCents * discountBps / 10000) };
+    return { variationId, name: product.name, quantity, cookieCount: cookieCountFor(product) * quantity, baseCents, discountCents: Math.round(baseCents * discountBps / 10000) };
   });
   const retailCents = lines.reduce((sum, line) => sum + line.baseCents, 0);
   const discountCents = lines.reduce((sum, line) => sum + line.discountCents, 0);
-  return { lines, retailCents, discountCents, subtotalCents: retailCents - discountCents, shippingCents: 0, taxStatus: 'requires_square_tax_configuration' };
+  const cookieCount = lines.reduce((sum, line) => sum + line.cookieCount, 0);
+  if (cookieCount > maxCookiesPerOrder) throw new Error('cookie_capacity_exceeded');
+  const subtotalCents = retailCents - discountCents;
+  const taxable = taxPolicy.mode === 'taxable';
+  const taxCents = taxable ? Math.round(subtotalCents * Number(taxPolicy.rateBps || 0) / 10000) : 0;
+  return { lines, cookieCount, retailCents, discountCents, subtotalCents, taxCents, totalCents: subtotalCents + taxCents, shippingCents: 0, taxStatus: taxable ? 'taxable' : 'proposed_exempt_owner_review_required' };
 }
 
 export function orderFingerprint(order) {

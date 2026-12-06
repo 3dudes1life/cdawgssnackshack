@@ -7,3 +7,7 @@ SQUARE_LOCATION_ID=replace-after-authenticated-locations-read
 ORDER_MODE=fixture
 PUBLIC_ORIGIN=http://127.0.0.1:8787
 GEOCON_DISCOUNT_BPS=1500
+GEOCON_ACCESS_REQUIRED=false
+# Required only when access is enabled. Generate and retain distinct high-entropy values locally.
+GEOCON_ACCESS_CODE=replace-locally
+GEOCON_ACCESS_SESSION_SECRET=replace-locally

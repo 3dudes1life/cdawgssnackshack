@@ -3,6 +3,8 @@
   "orderingPaused": false,
   "defaultAvailable": true,
   "maxQuantityPerVariation": 24,
+  "maxCookiesPerOrder": 96,
+  "largerOrderContact": "Please contact Caleb for orders over 96 cookies.",
   "fulfillmentMessage": "Baked fresh to order for GEOCON office delivery or pickup. Fulfillment timing is confirmed after checkout.",
   "overrides": {}
 }

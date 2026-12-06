@@ -1,0 +1,61 @@
+# GEOCON production activation — owner approval required
+
+This document is preparation only. The checked-in `production` environment keeps `ORDER_MODE=production-disabled`; it cannot submit an order until an owner approves a reviewed configuration change and deployment.
+
+## Build 6 evidence
+
+- Square production read-only inspection of public retail channel `CH_MWZibv89GC1ETPB1NCtgbsx9sCW6ZZQqepAonVR29945o` found 25 active channel items and 68 fixed-price variations. The retained baseline says 25/67. The extra current variation belongs to **Brown Butter Chia Snickerdoodle**. Resolve this discrepancy before populating `eligibleVariationIds`; an empty production manifest is intentionally fail-closed.
+- The six Christmas pack selections remain in the public channel: `344ZGJCMTMTJRL2FC5IOAMGF`, `AQUYHVFXPG3AFOVURCB6TFXU`, `UBXNDFGXSH6LAOR3SYYIQW7J`, `AQ3DUN5QM6F7E6HPAUSGTGVE`, `R6WIZNZWYAEMRD3QCBU6KP6N`, and `5WQQVLIGQVDGJKVXRW5P4EQW`.
+- Production location read-only verification: `L0575AEJH49FF` (C-Dawg's Snack Shack, active, USD).
+
+## Proposed owner decisions
+
+1. Approve the exact public-channel variation list after resolving the 25/67 versus 25/68 discrepancy.
+2. Approve the permanent 15% GEOCON discount, complimentary office delivery, made-to-order availability, 96-cookie aggregate cap, and Caleb escalation for larger orders.
+3. Approve the 72-hour post-payment preparation policy, Monday–Friday office delivery, 30-day horizon, and blackout-date procedure.
+4. Confirm that qualifying packaged cookies sold to-go receive the proposed exempt treatment. CDTFA notes that home-based bakery cookies sold to-go are generally not taxable, but applicability depends on the transaction facts; retain supporting records and obtain the owner’s tax confirmation before setting `tax-policy.json` active.
+5. Approve the shared employee access code and its distribution method.
+
+## Secret installation (authorized deployment window only)
+
+Run these interactively from this directory; never pass secret values on a command line or commit them. Each command changes a Worker version, so do this only within the approved activation window.
+
+```sh
+./node_modules/.bin/wrangler secret put SQUARE_ACCESS_TOKEN --env production
+./node_modules/.bin/wrangler secret put GEOCON_ACCESS_CODE --env production
+./node_modules/.bin/wrangler secret put GEOCON_ACCESS_SESSION_SECRET --env production
+```
+
+Use a Square production token restricted to the catalog, customer, order, invoice, and payment-status reads/writes required by the Worker. Keep Sandbox credentials separate.
+
+## Controlled activation
+
+1. Fill the reviewed allowlist and owner-approved tax policy; keep `ORDER_MODE=production-disabled` until all checks pass.
+2. Confirm the target Cloudflare account/profile and configure only the intended `https://cdawgssnackshack.com/geocon/api/*` route. Keep GitHub Pages and the public site unchanged.
+3. Run the project tests and an approved dry run:
+
+```sh
+./node_modules/.bin/wrangler deploy --env production --dry-run
+```
+
+4. In a separately approved activation commit, change `ORDER_MODE` to `production`, then deploy conservatively:
+
+```sh
+./node_modules/.bin/wrangler deploy --env production --strict --durable-objects-code-update-mode deferred
+```
+
+5. Use a single employee-code smoke test: verify catalog access, an authoritative quote, an unavailable-date rejection, the 96-cookie rejection, and a payment-status read. Do not create a live invoice unless explicitly authorized.
+
+## Kill switch and rollback
+
+To stop checkout, deploy an owner-reviewed configuration with `ORDER_MODE=production-disabled` and verify `POST /geocon/api/orders` returns `403`. To roll back code after identifying the deployed version:
+
+```sh
+./node_modules/.bin/wrangler rollback <known-good-version-id> --env production --message 'GEOCON checkout rollback'
+```
+
+Rollbacks do not roll back Durable Object state, Square orders, invoices, payments, or secret versions. Preserve all financial records.
+
+## Sandbox reconciliation
+
+The verified paid Sandbox invoice and its completed order must be preserved. Two diagnostic Sandbox artifacts are unpaid and open: `inv:0-ChDygw-4LWwj-OzVCavaeoPhEJkN` / `JaT9NeXrK1NG9AEeLpbvotDJwZ4F`, and `inv:0-ChA7VYCLQSafExQasCtn468UEJkN` / `bhIsZ1p02bsy7l7tzOSgv1gbYg4F`. Both have $0 paid and are not duplicate charges. Pending owner authorization, cancel or void only those exact Sandbox invoices/orders; never touch the paid record or production data.

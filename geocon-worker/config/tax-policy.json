@@ -1,8 +1,10 @@
 {
-  "status": "owner-review-required",
+  "status": "proposed-owner-approval",
   "squareTaxId": "J65Z4TBZDSR3TXSKSZRADK4W",
   "squareTaxName": "San Diego County",
   "squarePercentage": "7.75",
-  "geoconTreatment": "not-configured",
-  "note": "All discovered cookie items currently carry this Square tax assignment. Do not activate GEOCON tax calculation until owner confirms treatment with applicable guidance."
+  "geoconTreatment": "exempt-packaged-takeout-cookies",
+  "active": false,
+  "taxableTestRateBps": 775,
+  "note": "Proposed exempt treatment for qualifying packaged cookies sold to-go. Owner must confirm the facts and tax treatment before activation; no Square catalog tax assignment is modified by this policy."
 }

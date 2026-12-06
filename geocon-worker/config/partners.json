@@ -10,6 +10,7 @@
       "orderingMode": "employee",
       "invoiceLabel": "GEOCON Employee Order",
       "accessVerification": { "mode": "owner-configured" },
+      "publicRetailChannelId": "CH_MWZibv89GC1ETPB1NCtgbsx9sCW6ZZQqepAonVR29945o",
       "eligibilityManifest": "eligibility.json"
     }
   ]

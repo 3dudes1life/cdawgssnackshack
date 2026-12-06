@@ -6,6 +6,7 @@ import { spawnSync } from 'node:child_process';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '../..');
 const port = 4173;
+const publicRetailChannel = 'CH_MWZibv89GC1ETPB1NCtgbsx9sCW6ZZQqepAonVR29945o';
 const tokenResult = spawnSync('security', ['find-generic-password', '-a', 'williamzakrajshek', '-s', 'cdawgs-geocon-square-production-token', '-w'], { encoding: 'utf8' });
 if (tokenResult.status !== 0) throw new Error('production_keychain_read_failed');
 const token = tokenResult.stdout.trim();
@@ -17,7 +18,7 @@ async function catalog() {
   catalogPromise = (async () => {
     const items = []; let cursor;
     do { const page = await square('/v2/catalog/search-catalog-items', { cursor, limit: 100 }); items.push(...(page.items || [])); cursor = page.cursor; } while (cursor);
-    return items.filter((item) => /cookie/i.test(`${item.item_data?.name || ''} ${item.item_data?.description || ''}`)).flatMap((item) => (item.item_data.variations || []).map((variation) => {
+    return items.filter((item) => /cookie/i.test(`${item.item_data?.name || ''} ${item.item_data?.description || ''}`) && item.item_data?.channels?.includes(publicRetailChannel)).flatMap((item) => (item.item_data.variations || []).filter((variation) => variation.item_variation_data?.channels?.includes(publicRetailChannel)).map((variation) => {
       const data = variation.item_variation_data || {}; const seasonal = /christmas cookie box/i.test(item.item_data.name || '');
       return { variationId: variation.id, name: item.item_data.name, variationName: data.name || 'Standard', description: (item.item_data.description || '').split('\n').filter(Boolean)[0] || '', priceCents: data.price_money?.amount, imageUrl: item.item_data.image_ids?.[0] ? `/geocon/api/image/${item.item_data.image_ids[0]}` : null, eligible: true, available: true, seasonal };
     })).filter((item) => Number.isSafeInteger(item.priceCents));

@@ -41,3 +41,18 @@ A synthetic GEOCON Sandbox order was created with a 15% explicit discount ($24.0
 `config/availability.json` is the proposed made-to-order policy: items are available by default, quantities are capped at 24 per variation, ordering can be paused, and no delivery date is promised. Production inventory returned no count records.
 
 `config/tax-policy.json` is deliberately non-operative. Every discovered cookie item currently has Square's 7.75% San Diego County tax assignment. Owner confirmation is required before GEOCON can either retain or explicitly omit that tax treatment.
+
+## Owner-authorized activation and rollback
+
+Wrangler is pinned locally in `package-lock.json`. Do not run these commands until the owner separately authorizes deployment and Cloudflare account access. Set secret values interactively; do not pass them on command lines.
+
+```sh
+cd '/Volumes/OutAt Mac Mini/Development & Production/ChatGPT Projects/cdawgssnackshack/geocon-worker'
+./node_modules/.bin/wrangler secret put SQUARE_ACCESS_TOKEN
+./node_modules/.bin/wrangler secret put TURNSTILE_SECRET
+./node_modules/.bin/wrangler deploy
+```
+
+Before activation, set the approved production location, API version, access-code secret, explicit tax policy, and frontend API origin in a reviewed environment configuration. Attach the Worker only to the intended `/geocon/api/*` backend path; retain GitHub Pages for the storefront.
+
+For an emergency checkout stop, deploy a reviewed configuration that sets `ORDER_MODE` to a non-ordering value and confirms `POST /geocon/api/orders` returns `403`. Roll back code with `./node_modules/.bin/wrangler rollback`; this does not roll back Durable Object data or Square records.

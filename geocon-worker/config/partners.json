@@ -9,6 +9,7 @@
       "fulfillment": {
         "officeDelivery": true,
         "standardShipping": false,
+        "exclusiveLocation": { "id": "GEOCON_MIRA_MESA", "label": "GEOCON Mira Mesa office" },
         "minimumOrderCents": 0,
         "deliveryScheduling": {
           "timeZone": "America/Los_Angeles",
@@ -20,7 +21,7 @@
       },
       "orderingMode": "employee",
       "invoiceLabel": "GEOCON Employee Order",
-      "accessVerification": { "mode": "owner-configured" },
+      "accessVerification": { "mode": "disabled" },
       "publicRetailChannelId": "CH_MWZibv89GC1ETPB1NCtgbsx9sCW6ZZQqepAonVR29945o",
       "eligibilityManifest": "eligibility.json"
     }

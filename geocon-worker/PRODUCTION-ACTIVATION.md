@@ -14,7 +14,7 @@ This document is preparation only. The checked-in `production` environment keeps
 2. Approve the permanent 15% GEOCON discount, complimentary office delivery, made-to-order availability, 96-cookie aggregate cap, and Caleb escalation for larger orders.
 3. Approve the 72-hour post-payment preparation policy, Monday–Friday office delivery, 30-day horizon, and blackout-date procedure.
 4. Confirm that qualifying packaged cookies sold to-go receive the proposed exempt treatment. CDTFA notes that home-based bakery cookies sold to-go are generally not taxable, but applicability depends on the transaction facts; retain supporting records and obtain the owner’s tax confirmation before setting `tax-policy.json` active.
-5. Approve the shared employee access code and its distribution method.
+5. Approve open storefront access and the exclusive GEOCON Mira Mesa office-delivery acknowledgment. No GEOCON employee access code is installed.
 
 ## Secret installation (authorized deployment window only)
 
@@ -22,8 +22,6 @@ Run these interactively from this directory; never pass secret values on a comma
 
 ```sh
 ./node_modules/.bin/wrangler secret put SQUARE_ACCESS_TOKEN --env production
-./node_modules/.bin/wrangler secret put GEOCON_ACCESS_CODE --env production
-./node_modules/.bin/wrangler secret put GEOCON_ACCESS_SESSION_SECRET --env production
 ```
 
 Use a Square production token restricted to the catalog, customer, order, invoice, and payment-status reads/writes required by the Worker. Keep Sandbox credentials separate.
@@ -44,7 +42,7 @@ Use a Square production token restricted to the catalog, customer, order, invoic
 ./node_modules/.bin/wrangler deploy --env production --strict --durable-objects-code-update-mode deferred
 ```
 
-5. Use a single employee-code smoke test: verify catalog access, an authoritative quote, an unavailable-date rejection, the 96-cookie rejection, and a payment-status read. Do not create a live invoice unless explicitly authorized.
+5. Use a single open-access smoke test: verify catalog access, an authoritative quote, an unavailable-date rejection, a residential-location rejection, the required Mira Mesa acknowledgment, the 96-cookie rejection, and a checkout-specific payment-status read. Do not create a live invoice unless explicitly authorized.
 
 ## Kill switch and rollback
 

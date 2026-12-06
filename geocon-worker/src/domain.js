@@ -42,5 +42,5 @@ export function orderFingerprint(order) {
 export function validateOrderInput(value) {
   if (!value || typeof value !== 'object' || !Array.isArray(value.items) || typeof value.customer?.name !== 'string' || typeof value.customer?.email !== 'string') throw new Error('invalid_order');
   if (value.customer.name.trim().length < 1 || value.customer.name.length > 120 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.customer.email)) throw new Error('invalid_customer');
-  return { items: value.items, customer: { name: value.customer.name.trim(), email: value.customer.email.trim().toLowerCase() }, deliveryDate: value.deliveryDate, notes: typeof value.notes === 'string' ? value.notes.slice(0, 500) : '' };
+  return { items: value.items, customer: { name: value.customer.name.trim(), email: value.customer.email.trim().toLowerCase() }, deliveryDate: value.deliveryDate, deliveryLocation: value.deliveryLocation, fulfillmentAcknowledged: value.fulfillmentAcknowledged, notes: typeof value.notes === 'string' ? value.notes.slice(0, 500) : '' };
 }

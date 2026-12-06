@@ -104,7 +104,7 @@ accessForm.addEventListener('submit', (event) => {
 form.addEventListener('submit', (event) => {
   event.preventDefault();
   if (!form.reportValidity() || !cart.size) return;
-  const draft = { items: [...cart.values()].map(({ variationId, quantity }) => ({ variationId, quantity })), customer: { name: document.querySelector('#customer-name').value, email: document.querySelector('#customer-email').value }, deliveryDate: deliveryDate.value, notes: document.querySelector('#order-notes').value };
+  const draft = { items: [...cart.values()].map(({ variationId, quantity }) => ({ variationId, quantity })), customer: { name: document.querySelector('#customer-name').value, email: document.querySelector('#customer-email').value }, deliveryDate: deliveryDate.value, deliveryLocation: 'GEOCON_MIRA_MESA', fulfillmentAcknowledged: document.querySelector('#fulfillment-acknowledgment').checked, notes: document.querySelector('#order-notes').value };
   const stored = JSON.parse(sessionStorage.getItem('cdawgs-geocon-checkout-draft') || 'null');
   const same = stored && JSON.stringify(stored.payload) === JSON.stringify(draft);
   const key = same ? stored.key : crypto.randomUUID();

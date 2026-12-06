@@ -10,7 +10,7 @@
     "GEOCON_DISCOUNT_BPS": "1500",
     "GEOCON_ACCESS_REQUIRED": "false"
   },
-  "secrets": { "required": ["SQUARE_ACCESS_TOKEN", "GEOCON_ACCESS_CODE", "GEOCON_ACCESS_SESSION_SECRET"] },
+  "secrets": { "required": ["SQUARE_ACCESS_TOKEN"] },
   "durable_objects": { "bindings": [{ "name": "IDEMPOTENCY", "class_name": "OrderIdempotency" }] },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["OrderIdempotency"] }],
   "env": {
@@ -23,7 +23,7 @@
         "SQUARE_API_VERSION": "2026-11-18",
         "SQUARE_LOCATION_ID": "L0575AEJH49FF",
         "GEOCON_DISCOUNT_BPS": "1500",
-        "GEOCON_ACCESS_REQUIRED": "true",
+        "GEOCON_ACCESS_REQUIRED": "false",
         "GEOCON_ACCESS_SESSION_TTL_MS": "28800000",
         "SQUARE_PUBLIC_RETAIL_CHANNEL_ID": "CH_MWZibv89GC1ETPB1NCtgbsx9sCW6ZZQqepAonVR29945o"
       },

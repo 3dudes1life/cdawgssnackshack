@@ -40,6 +40,7 @@ function fulfillmentFor(partner) {
   if (!schedule) throw new Error('delivery_schedule_not_configured');
   return { ...schedule, availableDates: availableDeliveryDates(schedule) };
 }
+function requireExclusiveFulfillment(input, partner) { const location = partner.fulfillment?.exclusiveLocation; if (!location || input.deliveryLocation !== location.id || input.fulfillmentAcknowledged !== true) throw new Error('exclusive_delivery_acknowledgment_required'); return location; }
 
 export class OrderIdempotency extends DurableObject {
   constructor(ctx, env) { super(ctx, env); this.ctx = ctx; }
@@ -78,13 +79,13 @@ export default {
         return json(200, { items, fulfillment: fulfillmentFor(partner) }, { ...headers, 'cache-control': 'private, max-age=60' });
       }
       if (request.method === 'POST' && url.pathname === '/geocon/api/quote') {
-        const input = validateOrderInput(await request.json()); input.deliveryDate = validateDeliveryDate(input.deliveryDate, fulfillmentFor(partner));
+        const input = validateOrderInput(await request.json()); input.deliveryDate = validateDeliveryDate(input.deliveryDate, fulfillmentFor(partner)); requireExclusiveFulfillment(input, partner);
         const value = quoted(input, await catalog(env), env);
         return json(200, { ...value, fulfillment: { requestedDeliveryDate: input.deliveryDate, status: 'REQUESTED_NOT_GUARANTEED', schedulingBeginsAfterPayment: true } }, headers);
       }
       if (request.method === 'POST' && url.pathname === '/geocon/api/orders') {
         if (env.ORDER_MODE !== 'sandbox') return json(403, { error: 'order_submission_disabled' }, headers);
-        const input = validateOrderInput(await request.json()); input.deliveryDate = validateDeliveryDate(input.deliveryDate, fulfillmentFor(partner)); const key = idempotencyKey(request);
+        const input = validateOrderInput(await request.json()); input.deliveryDate = validateDeliveryDate(input.deliveryDate, fulfillmentFor(partner)); const deliveryLocation = requireExclusiveFulfillment(input, partner); const key = idempotencyKey(request);
         if (availability.orderingPaused) return json(409, { error: 'ordering_paused' }, headers);
         const value = quoted(input, await catalog(env), env);
         value.fulfillment = { requestedDeliveryDate: input.deliveryDate, status: 'REQUESTED_NOT_GUARANTEED', schedulingBeginsAfterPayment: true };
@@ -103,7 +104,7 @@ export default {
           record = await state.update({ stage: 'ORDER_CREATED', squareOrderId: order.order.id });
         }
         if (!record.squareInvoiceId) {
-          const draft = await square.createInvoice({ orderId: record.squareOrderId, customerId: record.customerId, deliveryDate: input.deliveryDate, idempotencyKey: `${key}:invoice` });
+          const draft = await square.createInvoice({ orderId: record.squareOrderId, customerId: record.customerId, deliveryDate: input.deliveryDate, deliveryLocation: deliveryLocation.label, idempotencyKey: `${key}:invoice` });
           record = await state.update({ stage: 'INVOICE_CREATED', squareInvoiceId: draft.invoice.id, invoiceVersion: draft.invoice.version });
         }
         if (!record.paymentUrl) {

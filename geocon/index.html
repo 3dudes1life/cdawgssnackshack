@@ -66,10 +66,11 @@
           <label>Full name<input id="customer-name" name="name" autocomplete="name" required maxlength="120" placeholder="Your name"></label>
           <label>Email<input id="customer-email" name="email" autocomplete="email" required type="email" placeholder="you@geocon.com"></label>
           <label>Preferred office delivery date<select id="delivery-date" name="deliveryDate" required disabled><option value="">Choose an available weekday</option></select></label>
+          <label class="notes"><input id="fulfillment-acknowledgment" type="checkbox" required> I understand that my order will be delivered exclusively to the GEOCON Mira Mesa office.</label>
           <label class="notes">Order notes <span>(optional)</span><textarea id="order-notes" name="notes" maxlength="500" placeholder="Pickup or delivery note"></textarea></label>
           <button id="checkout" type="submit" disabled>Continue to secure payment</button>
         </form>
-        <p class="fine-print">Your date is a request, not a guaranteed delivery commitment. Production scheduling begins after payment; if payment delay makes the requested date unavailable, we’ll ask you to reschedule. Final product availability, pricing, discount, and taxes are validated by Square before payment. Card details are handled only by Square.</p>
+        <p class="fine-print"><strong>Exclusive GEOCON Office Delivery:</strong> all orders are delivered exclusively to the GEOCON Mira Mesa office. Residential delivery and alternative shipping locations are unavailable. Your date is a request, not a guaranteed delivery commitment. Production scheduling begins after payment; if payment delay makes the requested date unavailable, we’ll ask you to reschedule.</p>
       </section>
 
       <section class="how-it-works" aria-labelledby="how-title">

@@ -9,6 +9,12 @@ This document is preparation only. The checked-in `production` environment keeps
 - The six Christmas pack selections remain in the public channel: `344ZGJCMTMTJRL2FC5IOAMGF`, `AQUYHVFXPG3AFOVURCB6TFXU`, `UBXNDFGXSH6LAOR3SYYIQW7J`, `AQ3DUN5QM6F7E6HPAUSGTGVE`, `R6WIZNZWYAEMRD3QCBU6KP6N`, and `5WQQVLIGQVDGJKVXRW5P4EQW`.
 - Production location read-only verification: `L0575AEJH49FF` (C-Dawg's Snack Shack, active, USD).
 
+## Pricing policy evidence
+
+- Read-only production Catalog discovery on 2026-12-06 found one active supported automatic Square Online rule: `HOLIDAYS2026` (`HQUAN6XR3NARWQFSMVJHJEB2`), a 15% line-item discount (`XATKQGLQIFE3MEJTQVAO7U2I`) from 2026-12-06 00:00 through 2026-12-14 00:00, with a $10 minimum subtotal. Its product set currently contains 19 product IDs and covers all 61 purchasable GEOCON variations, including all six Christmas packs.
+- Square CalculateOrder intentionally returned no automatic discount for this rule because its enabled pricing source is `SQUARE_ONLINE`; the Worker therefore evaluates this supported public rule from the Catalog graph and sends one explicit, selected line discount with automatic discounts disabled. It does not stack the GEOCON partner benefit.
+- Live production quote evidence: Christmas 12-pack `344ZGJCMTMTJRL2FC5IOAMGF` is $24.99 retail, $3.75 Holiday Sale, $0 tax/shipping, $21.24 total. Checkout remained disabled and returned `403 order_submission_disabled`.
+
 ## Proposed owner decisions
 
 1. Approve the permanent 15% GEOCON discount, complimentary office delivery, made-to-order availability, 96-cookie aggregate cap, and Caleb escalation for larger orders.
@@ -47,10 +53,10 @@ Use a Square production token restricted to the catalog, customer, order, invoic
 
 ## Kill switch and rollback
 
-To stop checkout, deploy an owner-reviewed configuration with `ORDER_MODE=production-disabled` and verify `POST /geocon/api/orders` returns `403`. To roll back code after identifying the deployed version:
+To stop checkout, deploy an owner-reviewed configuration with `ORDER_MODE=production-disabled` and verify `POST /geocon/api/orders` returns `403`. The known production-disabled pricing-policy release is `5f8f41a1-1980-4ca6-a159-c696b8e89ac2`; to roll back to it after identifying a bad enabled deployment:
 
 ```sh
-./node_modules/.bin/wrangler rollback <known-good-version-id> --env production --message 'GEOCON checkout rollback'
+./node_modules/.bin/wrangler rollback 5f8f41a1-1980-4ca6-a159-c696b8e89ac2 --env production --durable-objects-code-update-mode 'deferred 30s' --yes --message 'GEOCON checkout emergency disable'
 ```
 
 Rollbacks do not roll back Durable Object state, Square orders, invoices, payments, or secret versions. Preserve all financial records.

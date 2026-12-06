@@ -50,12 +50,13 @@ describe('Worker runtime routes', () => {
     const variation = { id: 'TESTVARIATION', item_variation_data: { name: '12 Pack', channels: ['CHANNEL'], sellable: true, pricing_type: 'FIXED_PRICING', price_money: { amount: 2400 } } };
     const item = { id: 'TESTITEM', item_data: { name: 'Test Cookies 12 Pack', ecom_visibility: 'VISIBLE', channels: ['CHANNEL'], variations: [variation] } };
     const amount = 2040;
+    let orderWrites = 0;
     vi.stubGlobal('fetch', async (url, init = {}) => {
       const path = new URL(url).pathname; const body = init.body ? JSON.parse(init.body) : {};
       if (path.endsWith('/search-catalog-items')) return Response.json({ items: [item] });
       if (path.endsWith('/customers/search')) return Response.json({ customers: [] });
       if (path === '/v2/customers') return Response.json({ customer: { id: 'CUSTOMER' } });
-      if (path === '/v2/orders') return Response.json({ order: { id: 'ORDER', total_money: { amount, currency: 'USD' } } });
+      if (path === '/v2/orders') { orderWrites += 1; return Response.json({ order: { id: 'ORDER', total_money: { amount, currency: 'USD' } } }); }
       if (path === '/v2/invoices') { expect(body.invoice.payment_requests[0].due_date).toMatch(/^\d{4}-\d{2}-\d{2}$/); return Response.json({ invoice: { id: 'INVOICE', version: 1, payment_requests: [{ request_type: 'BALANCE', computed_amount_money: { amount, currency: 'USD' } }] } }); }
       if (path.endsWith('/publish')) return Response.json({ invoice: { id: 'INVOICE', public_url: 'https://square.test/pay/INVOICE', payment_requests: [{ request_type: 'BALANCE', computed_amount_money: { amount, currency: 'USD' } }] } });
       throw new Error(`unmocked ${path}`);
@@ -65,6 +66,10 @@ describe('Worker runtime routes', () => {
       const input = { items: [{ variationId: 'TESTVARIATION', quantity: 1 }], customer: { name: 'Runtime Customer', email: 'runtime@example.test' }, deliveryDate: date, deliveryLocation: 'GEOCON_MIRA_MESA', fulfillmentAcknowledged: true };
       const quote = await request('/geocon/api/quote', { method: 'POST', headers: { 'content-type': 'application/json', 'cf-connecting-ip': '198.51.100.20' }, body: JSON.stringify(input) });
       expect(quote.status).toBe(200); input.confirmedQuote = (await quote.json()).confirmation;
+      const changed = await request('/geocon/api/orders', { method: 'POST', headers: { 'content-type': 'application/json', 'idempotency-key': 'changed-quote-checkout-key', 'cf-connecting-ip': '198.51.100.21' }, body: JSON.stringify({ ...input, confirmedQuote: '0'.repeat(64) }) });
+      expect(changed.status).toBe(400); expect(orderWrites).toBe(0);
+      const privateImage = await request('/geocon/api/image/NOTELIGIBLEIMAGE');
+      expect(privateImage.status).toBe(404);
       const options = { method: 'POST', headers: { 'content-type': 'application/json', 'idempotency-key': 'mocked-production-checkout-key', 'cf-connecting-ip': '198.51.100.20' }, body: JSON.stringify(input) };
       const [first, second] = await Promise.all([request('/geocon/api/orders', options), request('/geocon/api/orders', options)]);
       expect([first.status, second.status].sort()).toEqual([201, 202]);

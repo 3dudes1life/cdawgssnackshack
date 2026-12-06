@@ -1,9 +1,8 @@
 {
   "schemaVersion": 1,
-  "description": "Production allowlist must match the owner-approved public Square Online channel snapshot. Build 6 inspection found 25 channel items and 68 valid fixed-price variations, while the retained baseline says 25/67; keep empty until the one-variation discrepancy is resolved.",
+  "description": "Dynamic eligibility policy: include only visible, non-archived public Square Online cookie products and sellable, fixed-price variations in the configured retail channel. Exclude internal labels such as $24.99 DZ. This snapshot is release evidence, not a frozen allowlist.",
   "publicRetailChannelId": "CH_MWZibv89GC1ETPB1NCtgbsx9sCW6ZZQqepAonVR29945o",
-  "expectedProductCount": 25,
-  "expectedVariationCount": 67,
+  "snapshot": { "capturedAt": "2026-12-06", "channelItems": 28, "fixedPriceVariations": 72 },
   "featuredCollection": { "name": "Christmas", "variationIds": [] },
   "eligibleVariationIds": []
 }

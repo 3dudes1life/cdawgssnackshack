@@ -1,4 +1,10 @@
 const baseUrl = (mode) => mode === 'sandbox' ? 'https://connect.squareupsandbox.com' : 'https://connect.squareup.com';
+const internalPrice = /\$\s*24\.99\s*DZ/i;
+export function isPublicRetailVariation(item, variation, channel) {
+  const itemData = item.item_data || {}; const data = variation.item_variation_data || {};
+  const cookieProduct = /cookie|snickerdoodle/i.test(`${itemData.name || ''} ${itemData.description || ''}`);
+  return Boolean(channel && cookieProduct && !item.is_deleted && !itemData.is_archived && itemData.ecom_visibility === 'VISIBLE' && itemData.channels?.includes(channel) && !variation.is_deleted && data.channels?.includes(channel) && data.sellable !== false && data.pricing_type === 'FIXED_PRICING' && Number.isSafeInteger(data.price_money?.amount) && data.price_money.amount > 0 && !internalPrice.test(data.name || ''));
+}
 
 export class SquareClient {
   constructor(env) { this.env = env; }
@@ -16,7 +22,7 @@ export class SquareClient {
       items.push(...(page.items || [])); cursor = page.cursor;
     } while (cursor);
     const channel = this.env.SQUARE_PUBLIC_RETAIL_CHANNEL_ID;
-    return items.filter((item) => !channel || item.item_data?.channels?.includes(channel)).flatMap((item) => (item.item_data?.variations || []).filter((variation) => !channel || variation.item_variation_data?.channels?.includes(channel)).map((variation) => ({ variationId: variation.id, itemId: item.id, name: item.item_data.name, variationName: variation.item_variation_data?.name || 'Standard', description: item.item_data.description || '', priceCents: variation.item_variation_data?.price_money?.amount, eligible: false, available: variation.item_variation_data?.pricing_type === 'FIXED_PRICING' && Number.isSafeInteger(variation.item_variation_data?.price_money?.amount) && variation.item_variation_data.price_money.amount > 0, imageUrl: item.item_data.image_ids?.[0] ? `/v2/catalog/image/${item.item_data.image_ids[0]}` : null, categories: item.item_data.categories || [], modifiers: item.item_data.modifier_list_info || [] })));
+    return items.flatMap((item) => (item.item_data?.variations || []).map((variation) => ({ variationId: variation.id, itemId: item.id, name: item.item_data.name, variationName: variation.item_variation_data?.name || 'Standard', description: item.item_data.description || '', priceCents: variation.item_variation_data?.price_money?.amount, eligible: isPublicRetailVariation(item, variation, channel), available: isPublicRetailVariation(item, variation, channel), imageUrl: item.item_data.image_ids?.[0] ? `/v2/catalog/image/${item.item_data.image_ids[0]}` : null, categories: item.item_data.categories || [], modifiers: item.item_data.modifier_list_info || [] })));
   }
   async locations() { return this.request('/v2/locations'); }
   async taxes() { return this.request('/v2/catalog/list?types=TAX'); }

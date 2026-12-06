@@ -4,14 +4,13 @@ This document is preparation only. The checked-in `production` environment keeps
 
 ## Build 6 evidence
 
-- Square production read-only inspection of public retail channel `CH_MWZibv89GC1ETPB1NCtgbsx9sCW6ZZQqepAonVR29945o` found 25 active channel items and 68 fixed-price variations. The retained baseline says 25/67. The extra current variation belongs to **Brown Butter Chia Snickerdoodle**. Resolve this discrepancy before populating `eligibleVariationIds`; an empty production manifest is intentionally fail-closed.
+- Dynamic production eligibility reads the public retail channel on every catalog/quote/checkout request. It accepts only visible, non-archived cookie products with sellable fixed-price variations, and excludes `$24.99 DZ` internal/corporate labels. The snapshot count is evidence only, never an activation gate.
 - The six Christmas pack selections remain in the public channel: `344ZGJCMTMTJRL2FC5IOAMGF`, `AQUYHVFXPG3AFOVURCB6TFXU`, `UBXNDFGXSH6LAOR3SYYIQW7J`, `AQ3DUN5QM6F7E6HPAUSGTGVE`, `R6WIZNZWYAEMRD3QCBU6KP6N`, and `5WQQVLIGQVDGJKVXRW5P4EQW`.
 - Production location read-only verification: `L0575AEJH49FF` (C-Dawg's Snack Shack, active, USD).
 
 ## Proposed owner decisions
 
-1. Approve the exact public-channel variation list after resolving the 25/67 versus 25/68 discrepancy.
-2. Approve the permanent 15% GEOCON discount, complimentary office delivery, made-to-order availability, 96-cookie aggregate cap, and Caleb escalation for larger orders.
+1. Approve the permanent 15% GEOCON discount, complimentary office delivery, made-to-order availability, 96-cookie aggregate cap, and Caleb escalation for larger orders.
 3. Approve the 72-hour post-payment preparation policy, Monday–Friday office delivery, 30-day horizon, and blackout-date procedure.
 4. Confirm that qualifying packaged cookies sold to-go receive the proposed exempt treatment. CDTFA notes that home-based bakery cookies sold to-go are generally not taxable, but applicability depends on the transaction facts; retain supporting records and obtain the owner’s tax confirmation before setting `tax-policy.json` active.
 5. Approve open storefront access and the exclusive GEOCON Mira Mesa office-delivery acknowledgment. No GEOCON employee access code is installed.

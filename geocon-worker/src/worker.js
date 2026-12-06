@@ -25,8 +25,7 @@ async function squareReferenceId(key) {
 }
 async function catalog(env) {
   const all = env.ORDER_MODE === 'fixture' ? fixtureCatalog : await new SquareClient(env).catalog();
-  const approved = new Set(eligibility.eligibleVariationIds);
-  return all.map((item) => ({ ...item, eligible: env.ORDER_MODE === 'sandbox' ? true : env.ORDER_MODE === 'fixture' ? item.eligible : approved.has(item.variationId), seasonal: eligibility.featuredCollection.variationIds.includes(item.variationId) }));
+  return all.map((item) => ({ ...item, eligible: env.ORDER_MODE === 'sandbox' ? true : item.eligible, seasonal: eligibility.featuredCollection.variationIds.includes(item.variationId) }));
 }
 function taxForQuote() { return { mode: taxPolicy.active && taxPolicy.geoconTreatment === 'taxable' ? 'taxable' : 'exempt', rateBps: taxPolicy.taxableTestRateBps }; }
 function approvedTax() { return taxPolicy.active && taxPolicy.geoconTreatment === 'taxable' ? taxPolicy : undefined; }

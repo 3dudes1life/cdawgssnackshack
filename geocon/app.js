@@ -10,6 +10,11 @@ const status = document.querySelector('#catalog-status');
 const cart = new Map();
 const cartItems = document.querySelector('#cart-items');
 const cartEmpty = document.querySelector('#cart-empty');
+const checkout = document.querySelector('#checkout');
+const form = document.querySelector('#checkout-form');
+const toast = document.querySelector('#toast');
+let catalogReady = false;
+function announce(message) { toast.textContent = message; toast.classList.add('show'); setTimeout(() => toast.classList.remove('show'), 3600); }
 
 function updateCart() {
   const items = [...cart.values()];
@@ -18,6 +23,7 @@ function updateCart() {
   document.querySelector('#retail-total').textContent = items.length ? currency.format(retail / 100) : '—';
   document.querySelector('#savings-total').textContent = items.length ? `−${currency.format(savings / 100)}` : '—';
   document.querySelector('#order-total').textContent = items.length ? currency.format((retail - savings) / 100) : '—';
+  checkout.disabled = !catalogReady || !items.length;
   cartEmpty.hidden = Boolean(items.length);
   cartItems.hidden = !items.length;
   cartItems.replaceChildren(...items.map((item) => {
@@ -35,12 +41,14 @@ function safeImage(url) {
 }
 
 function renderUnavailable() {
+  catalogReady = false; updateCart();
   status.textContent = 'The GEOCON menu will appear once the approved Square catalog connection is activated.';
   catalog.innerHTML = '<div class="catalog-empty"><strong>Menu setup in progress</strong><br>Product availability and prices are not shown until they are verified by Square.</div>';
 }
 
 function renderCatalog(items) {
   if (!Array.isArray(items) || !items.length) return renderUnavailable();
+  catalogReady = true; updateCart();
   status.textContent = 'Today’s approved GEOCON menu';
   catalog.replaceChildren(...items.filter((item) => Number.isInteger(item.priceCents) && item.priceCents >= 0 && item.name).map((item) => {
     const card = document.createElement('article'); card.className = 'product';
@@ -63,3 +71,9 @@ fetch(CATALOG_ENDPOINT, { headers: { Accept: 'application/json' } })
   .then((response) => response.ok ? response.json() : Promise.reject(response.status))
   .then((payload) => renderCatalog(payload.items))
   .catch(renderUnavailable);
+
+form.addEventListener('submit', (event) => {
+  event.preventDefault();
+  if (!form.reportValidity() || !cart.size) return;
+  announce('Your secure Square checkout will open after the final catalog and tax validation.');
+});

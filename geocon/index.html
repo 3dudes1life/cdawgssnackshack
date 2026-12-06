@@ -42,7 +42,7 @@
           <h2 id="shop-title">Fresh from the Snack Shack</h2>
           <p id="catalog-status" role="status">Connecting to the approved catalog…</p>
         </div>
-        <div id="catalog" class="catalog" aria-live="polite"></div>
+        <div id="catalog" class="catalog" aria-live="polite"><div class="catalog-loading" aria-label="Loading approved menu"><i></i><i></i><i></i></div></div>
       </section>
 
       <section class="order-card" aria-labelledby="order-title">
@@ -57,7 +57,12 @@
           <div><dt>GEOCON savings</dt><dd id="savings-total">—</dd></div>
           <div class="total"><dt>GEOCON subtotal</dt><dd id="order-total">—</dd></div>
         </dl>
-        <button id="checkout" type="button" disabled>Continue to secure payment</button>
+        <form id="checkout-form" class="checkout-form">
+          <label>Full name<input id="customer-name" name="name" autocomplete="name" required maxlength="120" placeholder="Your name"></label>
+          <label>Email<input id="customer-email" name="email" autocomplete="email" required type="email" placeholder="you@geocon.com"></label>
+          <label class="notes">Order notes <span>(optional)</span><textarea id="order-notes" name="notes" maxlength="500" placeholder="Pickup or delivery note"></textarea></label>
+          <button id="checkout" type="submit" disabled>Continue to secure payment</button>
+        </form>
         <p class="fine-print">Final product availability, pricing, discount, and taxes are validated by Square before payment. Card details are handled only by Square.</p>
       </section>
 
@@ -66,6 +71,7 @@
         <ol><li><strong>Choose</strong><span>Pick from the currently approved GEOCON menu.</span></li><li><strong>Confirm</strong><span>Review your employee savings and final total.</span></li><li><strong>Pay securely</strong><span>Square sends a protected payment link and receipt.</span></li></ol>
       </section>
     </main>
+    <div id="toast" class="toast" role="status" aria-live="polite"></div>
     <footer>C-Dawg's Snack Shack · GEOCON employee storefront</footer>
     <script src="app.js" defer></script>
   </body>

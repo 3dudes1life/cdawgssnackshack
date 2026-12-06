@@ -1,6 +1,7 @@
 {
   "$schema": "./node_modules/wrangler/config-schema.json",
   "name": "cdawgs-geocon-api",
+  "account_id": "204d8131444eef478602cfffda81b8d9",
   "main": "src/worker.js",
   "compatibility_date": "2026-12-06",
   "workers_dev": true,
@@ -17,6 +18,7 @@
     "production": {
       "name": "cdawgs-geocon-api-production",
       "workers_dev": false,
+      "routes": [{ "pattern": "cdawgssnackshack.com/geocon/api/*", "zone_name": "cdawgssnackshack.com" }],
       "vars": {
         "PUBLIC_ORIGIN": "https://cdawgssnackshack.com",
         "ORDER_MODE": "production-disabled",

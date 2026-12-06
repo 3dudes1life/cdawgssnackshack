@@ -1,10 +1,10 @@
 {
-  "status": "proposed-owner-approval",
+  "status": "owner-approved-exempt-packaged-takeout",
   "squareTaxId": "J65Z4TBZDSR3TXSKSZRADK4W",
   "squareTaxName": "San Diego County",
   "squarePercentage": "7.75",
   "geoconTreatment": "exempt-packaged-takeout-cookies",
-  "active": false,
+  "active": true,
   "taxableTestRateBps": 775,
-  "note": "Proposed exempt treatment for qualifying packaged cookies sold to-go. Owner must confirm the facts and tax treatment before activation; no Square catalog tax assignment is modified by this policy."
+  "note": "Owner-approved exempt treatment for qualifying packaged cookies delivered to the GEOCON Mira Mesa office without catering or serving services. This policy does not modify Square catalog tax assignments."
 }

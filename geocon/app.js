@@ -1,0 +1,65 @@
+/*
+ * This public page intentionally knows no Square credentials, catalog IDs, or prices.
+ * A future server-side endpoint must return only GEOCON-approved catalog items and
+ * calculate checkout totals authoritatively with Square.
+ */
+const CATALOG_ENDPOINT = '/geocon/api/catalog';
+const currency = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' });
+const catalog = document.querySelector('#catalog');
+const status = document.querySelector('#catalog-status');
+const cart = new Map();
+const cartItems = document.querySelector('#cart-items');
+const cartEmpty = document.querySelector('#cart-empty');
+
+function updateCart() {
+  const items = [...cart.values()];
+  const retail = items.reduce((sum, item) => sum + (item.priceCents * item.quantity), 0);
+  const savings = Math.round(retail * 0.15);
+  document.querySelector('#retail-total').textContent = items.length ? currency.format(retail / 100) : '—';
+  document.querySelector('#savings-total').textContent = items.length ? `−${currency.format(savings / 100)}` : '—';
+  document.querySelector('#order-total').textContent = items.length ? currency.format((retail - savings) / 100) : '—';
+  cartEmpty.hidden = Boolean(items.length);
+  cartItems.hidden = !items.length;
+  cartItems.replaceChildren(...items.map((item) => {
+    const row = document.createElement('li');
+    row.textContent = `${item.quantity} × ${item.name}`;
+    return row;
+  }));
+}
+
+function safeImage(url) {
+  try {
+    const parsed = new URL(url, window.location.origin);
+    return parsed.origin === window.location.origin || parsed.protocol === 'https:' ? parsed.href : '';
+  } catch { return ''; }
+}
+
+function renderUnavailable() {
+  status.textContent = 'The GEOCON menu will appear once the approved Square catalog connection is activated.';
+  catalog.innerHTML = '<div class="catalog-empty"><strong>Menu setup in progress</strong><br>Product availability and prices are not shown until they are verified by Square.</div>';
+}
+
+function renderCatalog(items) {
+  if (!Array.isArray(items) || !items.length) return renderUnavailable();
+  status.textContent = 'Today’s approved GEOCON menu';
+  catalog.replaceChildren(...items.filter((item) => Number.isInteger(item.priceCents) && item.priceCents >= 0 && item.name).map((item) => {
+    const card = document.createElement('article'); card.className = 'product';
+    const image = document.createElement('img'); image.src = safeImage(item.imageUrl); image.alt = '';
+    const content = document.createElement('div');
+    const title = document.createElement('h3'); title.textContent = item.name;
+    const description = document.createElement('p'); description.textContent = item.description || '';
+    const price = document.createElement('strong'); price.textContent = currency.format(item.priceCents / 100);
+    const add = document.createElement('button'); add.type = 'button'; add.textContent = 'Add to cart';
+    add.addEventListener('click', () => {
+      const current = cart.get(item.variationId) || { ...item, quantity: 0 };
+      current.quantity += 1; cart.set(item.variationId, current); updateCart();
+    });
+    content.append(title, description, price, document.createElement('br'), add); card.append(image, content);
+    return card;
+  }));
+}
+
+fetch(CATALOG_ENDPOINT, { headers: { Accept: 'application/json' } })
+  .then((response) => response.ok ? response.json() : Promise.reject(response.status))
+  .then((payload) => renderCatalog(payload.items))
+  .catch(renderUnavailable);

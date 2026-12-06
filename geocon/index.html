@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="robots" content="noindex,nofollow,noarchive">
+    <meta name="googlebot" content="noindex,nofollow,noarchive">
+    <title>GEOCON Employee Orders | C-Dawg's Snack Shack</title>
+    <link rel="icon" type="image/png" href="../favicon.png?v=2">
+    <link rel="stylesheet" href="styles.css">
+  </head>
+  <body>
+    <main>
+      <header class="hero">
+        <a class="brand" href="../" aria-label="C-Dawg's Snack Shack home">
+          <img src="../cdsnackshacklogo2.webp" alt="C-Dawg's Snack Shack">
+        </a>
+        <div class="eyebrow">GEOCON employee orders</div>
+        <h1>Your Snack Shack, at the office.</h1>
+        <p class="lede">Enjoy a permanent employee perk: <strong>15% off approved cookies</strong> and complimentary GEOCON office delivery or pickup.</p>
+        <div class="perks" aria-label="GEOCON ordering benefits">
+          <span>15% employee savings</span><span>Office delivery or pickup</span><span>No shipping address</span>
+        </div>
+      </header>
+
+      <section class="feature" aria-labelledby="seasonal-title">
+        <div>
+          <p class="kicker">Seasonal feature</p>
+          <h2 id="seasonal-title">Holiday Cookie Day</h2>
+          <p>The Christmas collection will appear here when its approved Square catalog items are available. The permanent GEOCON storefront stays open after the seasonal feature is changed or removed.</p>
+        </div>
+        <div class="photo-grid" aria-label="C-Dawg's Snack Shack cookie photography">
+          <img src="../cookiemacadamia.webp" alt="C-Dawg's Snack Shack cookie assortment">
+          <img src="../cookieredvelet.webp" alt="C-Dawg's Snack Shack cookie assortment">
+          <img src="../browncookiechoc.webp" alt="C-Dawg's Snack Shack cookie assortment">
+        </div>
+      </section>
+
+      <section class="shop" aria-labelledby="shop-title">
+        <div class="section-heading">
+          <p class="kicker">The GEOCON menu</p>
+          <h2 id="shop-title">Fresh from the Snack Shack</h2>
+          <p id="catalog-status" role="status">Connecting to the approved catalog…</p>
+        </div>
+        <div id="catalog" class="catalog" aria-live="polite"></div>
+      </section>
+
+      <section class="order-card" aria-labelledby="order-title">
+        <div>
+          <p class="kicker">Your order</p>
+          <h2 id="order-title">Cart</h2>
+          <p id="cart-empty">Your cart is waiting for the approved catalog.</p>
+          <ul id="cart-items" hidden></ul>
+        </div>
+        <dl class="totals">
+          <div><dt>Retail</dt><dd id="retail-total">—</dd></div>
+          <div><dt>GEOCON savings</dt><dd id="savings-total">—</dd></div>
+          <div class="total"><dt>GEOCON subtotal</dt><dd id="order-total">—</dd></div>
+        </dl>
+        <button id="checkout" type="button" disabled>Continue to secure payment</button>
+        <p class="fine-print">Final product availability, pricing, discount, and taxes are validated by Square before payment. Card details are handled only by Square.</p>
+      </section>
+
+      <section class="how-it-works" aria-labelledby="how-title">
+        <p class="kicker">Simple by design</p><h2 id="how-title">Order in three steps</h2>
+        <ol><li><strong>Choose</strong><span>Pick from the currently approved GEOCON menu.</span></li><li><strong>Confirm</strong><span>Review your employee savings and final total.</span></li><li><strong>Pay securely</strong><span>Square sends a protected payment link and receipt.</span></li></ol>
+      </section>
+    </main>
+    <footer>C-Dawg's Snack Shack · GEOCON employee storefront</footer>
+    <script src="app.js" defer></script>
+  </body>
+</html>

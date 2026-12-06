@@ -54,9 +54,9 @@ function renderCatalog(items) {
     const card = document.createElement('article'); card.className = 'product';
     const image = document.createElement('img'); image.src = safeImage(item.imageUrl); image.alt = '';
     const content = document.createElement('div');
-    const title = document.createElement('h3'); title.textContent = item.name;
+    const title = document.createElement('h3'); title.textContent = item.seasonal ? `Holiday Box · ${item.variationName}` : `${item.name} · ${item.variationName}`;
     const description = document.createElement('p'); description.textContent = item.description || '';
-    const price = document.createElement('strong'); price.textContent = currency.format(item.priceCents / 100);
+    const price = document.createElement('strong'); price.textContent = `${currency.format(item.priceCents / 100)} retail · ${currency.format((item.priceCents - Math.round(item.priceCents * .15)) / 100)} GEOCON`;
     const add = document.createElement('button'); add.type = 'button'; add.textContent = 'Add to cart';
     add.addEventListener('click', () => {
       const current = cart.get(item.variationId) || { ...item, quantity: 0 };

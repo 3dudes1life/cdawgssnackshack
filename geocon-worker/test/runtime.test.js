@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { SELF } from 'cloudflare:test';
+import { env, SELF } from 'cloudflare:test';
 
 const origin = 'https://cdawgssnackshack.com';
 const request = (path, options = {}) => SELF.fetch(`https://worker.local${path}`, { ...options, headers: { origin, ...(options.headers || {}) } });
@@ -21,5 +21,15 @@ describe('Worker runtime routes', () => {
   it('rejects production-style order execution in the local configured mode when quote policy is incomplete', async () => {
     const response = await request('/geocon/api/orders', { method: 'POST', headers: { 'content-type': 'application/json', 'idempotency-key': 'checkout-key-123456789' }, body: JSON.stringify({ items: [{ variationId: 'fixture-red-velvet-12', quantity: 1 }], customer: { name: 'Runtime Test', email: 'runtime@example.invalid' } }) });
     expect([400, 409]).toContain(response.status);
+  });
+  it('recovers a persisted checkout identity without creating a second lifecycle', async () => {
+    const state = env.IDEMPOTENCY.getByName('runtime-recovery-checkout');
+    const fingerprint = 'stable-order-fingerprint';
+    expect((await state.begin(fingerprint)).state).toBe('new');
+    await state.update({ stage: 'ORDER_CREATED', customerId: 'customer-1', squareOrderId: 'order-1' });
+    const resumed = await state.begin(fingerprint);
+    expect(resumed).toMatchObject({ state: 'resume', record: { stage: 'ORDER_CREATED', customerId: 'customer-1', squareOrderId: 'order-1' } });
+    await state.complete({ checkoutId: 'runtime-recovery-checkout', orderId: 'order-1', invoiceId: 'invoice-1', paymentUrl: 'https://example.test/pay' });
+    expect(await state.begin(fingerprint)).toMatchObject({ state: 'complete', result: { orderId: 'order-1', invoiceId: 'invoice-1' } });
   });
 });

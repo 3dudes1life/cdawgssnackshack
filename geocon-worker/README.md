@@ -17,7 +17,8 @@ The planned binding is one SQLite-backed Durable Object namespace, supported on 
 
 - Owner-approved GEOCON eligibility metadata and Christmas collection ordering.
 - Square Sandbox credentials, location, tax mapping, and invoice-email behavior verified.
-- Implement and test customer lookup/create, invoice draft/publish, payment-status webhook signature verification, Turnstile verification, and employee eligibility policy. The current Worker intentionally stops before Square order creation because tax mapping and invoice configuration are unknown.
+- Customer lookup/create, idempotent Square order creation, draft-invoice creation, publication, hosted payment URLs, payment-status lookup, and Durable Object recovery are implemented and Sandbox-validated. Production remains fail-closed.
+- Configure and test payment-status webhook signature verification, employee access verification, the approved retail eligibility manifest, and the explicit tax treatment before any production enablement.
 - Owner authorization for a Cloudflare account, Worker deployment, route, and production activation.
 
 Square invoices require an Orders API order and cannot use automatically applied pricing rules; the final integration must submit explicit discount/tax treatment and verify final totals from Square.
@@ -30,7 +31,7 @@ The adapter includes customer lookup/create, explicit-discount order creation, d
 
 ## Current Sandbox evidence and blocker
 
-A synthetic GEOCON Sandbox order was created with a 15% explicit discount ($24.00 retail → $20.40 order total) and a published, unpaid Square invoice with a hosted payment URL. The installed Sandbox token returned `403 FORBIDDEN` for `POST /v2/payments`; add the Square Payments API write permission before attempting the authorized Sandbox payment verification. No production records were created.
+A synthetic GEOCON Sandbox order was created with a 15% explicit discount ($24.00 retail → $20.40 order total), a published invoice, and a hosted payment URL. Payment was completed through Square Sandbox and the application status endpoint reported `PAID`; Square reported the related order `COMPLETED`. No production records were created.
 
 ## Partner-ready policy, without partner sprawl
 
@@ -39,6 +40,8 @@ A synthetic GEOCON Sandbox order was created with a 15% explicit discount ($24.0
 ## Made-to-order and tax gates
 
 `config/availability.json` is the proposed made-to-order policy: items are available by default, quantities are capped at 24 per variation, ordering can be paused, and no delivery date is promised. Production inventory returned no count records.
+
+Each Cookie Partner may configure `fulfillment.deliveryScheduling` in `config/partners.json`. GEOCON currently requires 72 hours preparation, accepts Monday–Friday requested office-delivery dates only, allows no more than 30 days ahead, and supports explicit blackout dates. The Worker calculates valid dates using `America/Los_Angeles` and independently validates the submitted date. A date is a request, not a delivery commitment: production scheduling begins after payment, and a late payment that makes the date unavailable requires rescheduling.
 
 `config/tax-policy.json` is deliberately non-operative. Every discovered cookie item currently has Square's 7.75% San Diego County tax assignment. Owner confirmation is required before GEOCON can either retain or explicitly omit that tax treatment.
 
@@ -54,5 +57,14 @@ cd '/Volumes/OutAt Mac Mini/Development & Production/ChatGPT Projects/cdawgssnac
 ```
 
 Before activation, set the approved production location, API version, access-code secret, explicit tax policy, and frontend API origin in a reviewed environment configuration. Attach the Worker only to the intended `/geocon/api/*` backend path; retain GitHub Pages for the storefront.
+
+### Production launch checklist (preparation only)
+
+1. Record the owner-approved eligible production variation IDs in `config/eligibility.json`; the empty manifest intentionally exposes no production retail catalog.
+2. Obtain the owner-approved tax treatment and configure explicit Square tax application. The existing tax policy is deliberately non-operative, so production ordering must remain disabled until this is complete.
+3. Select and validate the employee-access mechanism and store its secret only with the deployment platform. CORS and an unlisted URL are not employee authentication.
+4. Add production Square and access-verification secrets through the deployment platform's protected secret workflow. Do not put them in `wrangler.jsonc`, `.dev.vars`, source, or command arguments.
+5. Use a separately reviewed production Durable Object namespace and route only the intended `/geocon/api/*` path. Confirm the target account and authenticated principal before any remote command.
+6. Perform an authorized Sandbox/preview validation before deployment. A deployment, secret change, or rollback must be separately authorized.
 
 For an emergency checkout stop, deploy a reviewed configuration that sets `ORDER_MODE` to a non-ordering value and confirms `POST /geocon/api/orders` returns `403`. Roll back code with `./node_modules/.bin/wrangler rollback`; this does not roll back Durable Object data or Square records.

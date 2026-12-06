@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "node --test test/*.test.js",
+    "test": "node --test test/domain.test.js test/lifecycle.test.js test/scheduling.test.js",
     "test:runtime": "vitest run"
   },
   "devDependencies": {

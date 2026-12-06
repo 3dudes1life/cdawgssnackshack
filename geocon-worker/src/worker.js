@@ -2,12 +2,18 @@ import { json, orderFingerprint, quote, validateOrderInput } from './domain.js';
 import { fixtureCatalog } from './fixtures.js';
 import { SquareClient } from './square-client.js';
 import eligibility from '../config/eligibility.json' with { type: 'json' };
+import availability from '../config/availability.json' with { type: 'json' };
 import partners from '../config/partners.json' with { type: 'json' };
 import { DurableObject } from 'cloudflare:workers';
+import { availableDeliveryDates, validateDeliveryDate } from './scheduling.js';
 
 function allowed(request, env) { return new URL(request.url).origin === env.PUBLIC_ORIGIN || request.headers.get('origin') === env.PUBLIC_ORIGIN; }
 function cors(request, env) { return allowed(request, env) ? { 'access-control-allow-origin': env.PUBLIC_ORIGIN, vary: 'Origin' } : {}; }
 function idempotencyKey(request) { const key = request.headers.get('idempotency-key'); if (!key || key.length < 16 || key.length > 128) throw new Error('missing_idempotency_key'); return key; }
+async function squareReferenceId(key) {
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(key));
+  return `GEOCON:${[...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, '0')).join('').slice(0, 32)}`;
+}
 async function catalog(env) {
   const all = env.ORDER_MODE === 'fixture' ? fixtureCatalog : await new SquareClient(env).catalog();
   const approved = new Set(eligibility.eligibleVariationIds);
@@ -17,6 +23,11 @@ function partnerFor(pathname) {
   const slug = pathname.split('/')[1];
   return partners.partners.find((partner) => partner.slug === slug && partner.active);
 }
+function fulfillmentFor(partner) {
+  const schedule = partner.fulfillment?.deliveryScheduling;
+  if (!schedule) throw new Error('delivery_schedule_not_configured');
+  return { ...schedule, availableDates: availableDeliveryDates(schedule) };
+}
 
 export class OrderIdempotency extends DurableObject {
   constructor(ctx, env) { super(ctx, env); this.ctx = ctx; }
@@ -24,9 +35,10 @@ export class OrderIdempotency extends DurableObject {
     const existing = await this.ctx.storage.get('record');
     if (existing && existing.fingerprint !== fingerprint) throw new Error('idempotency_key_reused');
     if (existing?.result) return { state: 'complete', result: existing.result };
-    if (existing) return { state: 'in_progress' };
-    await this.ctx.storage.put('record', { fingerprint, createdAt: Date.now() });
-    return { state: 'new' };
+    if (existing) return { state: 'resume', record: existing };
+    const record = { fingerprint, createdAt: Date.now() };
+    await this.ctx.storage.put('record', record);
+    return { state: 'new', record };
   }
   async complete(result) { const record = await this.ctx.storage.get('record'); await this.ctx.storage.put('record', { ...record, result, completedAt: Date.now() }); }
   async update(fields) { const record = await this.ctx.storage.get('record'); await this.ctx.storage.put('record', { ...record, ...fields, updatedAt: Date.now() }); return await this.ctx.storage.get('record'); }
@@ -43,30 +55,42 @@ export default {
       if (!partner && url.pathname.startsWith('/geocon/api/')) return json(404, { error: 'partner_not_found' }, headers);
       if (request.method === 'GET' && url.pathname === '/geocon/api/catalog') {
         const items = (await catalog(env)).filter((item) => item.eligible && item.available);
-        return json(200, { items }, { ...headers, 'cache-control': 'private, max-age=60' });
+        return json(200, { items, fulfillment: fulfillmentFor(partner) }, { ...headers, 'cache-control': 'private, max-age=60' });
       }
       if (request.method === 'POST' && url.pathname === '/geocon/api/quote') {
-        const input = validateOrderInput(await request.json());
-        return json(200, quote(input.items, await catalog(env), Number(env.GEOCON_DISCOUNT_BPS || 1500)), headers);
+        const input = validateOrderInput(await request.json()); input.deliveryDate = validateDeliveryDate(input.deliveryDate, fulfillmentFor(partner));
+        const value = quote(input.items, await catalog(env), Number(env.GEOCON_DISCOUNT_BPS || 1500), availability.maxQuantityPerVariation);
+        return json(200, { ...value, fulfillment: { requestedDeliveryDate: input.deliveryDate, status: 'REQUESTED_NOT_GUARANTEED', schedulingBeginsAfterPayment: true } }, headers);
       }
       if (request.method === 'POST' && url.pathname === '/geocon/api/orders') {
         if (env.ORDER_MODE !== 'sandbox') return json(403, { error: 'order_submission_disabled' }, headers);
-        const input = validateOrderInput(await request.json()); const key = idempotencyKey(request);
-        const value = quote(input.items, await catalog(env), Number(env.GEOCON_DISCOUNT_BPS || 1500));
+        const input = validateOrderInput(await request.json()); input.deliveryDate = validateDeliveryDate(input.deliveryDate, fulfillmentFor(partner)); const key = idempotencyKey(request);
+        if (availability.orderingPaused) return json(409, { error: 'ordering_paused' }, headers);
+        const value = quote(input.items, await catalog(env), Number(env.GEOCON_DISCOUNT_BPS || 1500), availability.maxQuantityPerVariation);
+        value.fulfillment = { requestedDeliveryDate: input.deliveryDate, status: 'REQUESTED_NOT_GUARANTEED', schedulingBeginsAfterPayment: true };
         if (value.taxStatus !== 'configured' && env.ORDER_MODE !== 'sandbox') return json(409, { error: 'square_tax_configuration_required', quote: value }, headers);
         const fingerprint = orderFingerprint(input); const state = env.IDEMPOTENCY.getByName(`order:${key}`); const begun = await state.begin(fingerprint);
         if (begun.state === 'complete') return json(200, begun.result, headers);
-        if (begun.state === 'in_progress') return json(409, { error: 'order_in_progress' }, headers);
-        await state.update({ stage: 'QUOTE_VALIDATED', quote: value });
+        let record = begun.record;
+        if (begun.state === 'new') record = await state.update({ stage: 'QUOTE_VALIDATED', quote: value });
         const square = new SquareClient(env);
-        const customer = await square.findOrCreateCustomer({ ...input.customer, idempotencyKey: `${key}:customer` });
-        await state.update({ stage: 'CUSTOMER_RESOLVED', customerId: customer.id });
-        const order = await square.createOrder({ quote: value, customerId: customer.id, idempotencyKey: `${key}:order`, referenceId: `GEOCON:${key}` });
-        await state.update({ stage: 'ORDER_CREATED', squareOrderId: order.order.id });
-        const draft = await square.createInvoice({ orderId: order.order.id, customerId: customer.id, idempotencyKey: `${key}:invoice` });
-        await state.update({ stage: 'INVOICE_CREATED', squareInvoiceId: draft.invoice.id, invoiceVersion: draft.invoice.version });
-        const published = await square.publishInvoice({ invoiceId: draft.invoice.id, version: draft.invoice.version, idempotencyKey: `${key}:publish` });
-        const result = { checkoutId: key, stage: 'AWAITING_PAYMENT', orderId: order.order.id, invoiceId: published.invoice.id, paymentUrl: published.invoice.public_url, quote: value };
+        if (!record.customerId) {
+          const customer = await square.findOrCreateCustomer({ ...input.customer, idempotencyKey: `${key}:customer` });
+          record = await state.update({ stage: 'CUSTOMER_RESOLVED', customerId: customer.id });
+        }
+        if (!record.squareOrderId) {
+          const order = await square.createOrder({ quote: value, customerId: record.customerId, idempotencyKey: `${key}:order`, referenceId: await squareReferenceId(key) });
+          record = await state.update({ stage: 'ORDER_CREATED', squareOrderId: order.order.id });
+        }
+        if (!record.squareInvoiceId) {
+          const draft = await square.createInvoice({ orderId: record.squareOrderId, customerId: record.customerId, deliveryDate: input.deliveryDate, idempotencyKey: `${key}:invoice` });
+          record = await state.update({ stage: 'INVOICE_CREATED', squareInvoiceId: draft.invoice.id, invoiceVersion: draft.invoice.version });
+        }
+        if (!record.paymentUrl) {
+          const published = await square.publishInvoice({ invoiceId: record.squareInvoiceId, version: record.invoiceVersion, idempotencyKey: `${key}:publish` });
+          record = await state.update({ stage: 'INVOICE_PUBLISHED', paymentUrl: published.invoice.public_url });
+        }
+        const result = { checkoutId: key, stage: 'AWAITING_PAYMENT', orderId: record.squareOrderId, invoiceId: record.squareInvoiceId, paymentUrl: record.paymentUrl, quote: value };
         await state.complete(result);
         return json(201, result, headers);
       }

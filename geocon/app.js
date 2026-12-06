@@ -13,6 +13,7 @@ const CART_KEY = 'cdawgs-geocon-cart-v1';
 const cartItems = document.querySelector('#cart-items');
 const cartEmpty = document.querySelector('#cart-empty');
 const checkout = document.querySelector('#checkout');
+const deliveryDate = document.querySelector('#delivery-date');
 const form = document.querySelector('#checkout-form');
 const toast = document.querySelector('#toast');
 let catalogReady = false;
@@ -49,6 +50,12 @@ function renderUnavailable() {
   catalog.innerHTML = '<div class="catalog-empty"><strong>Menu setup in progress</strong><br>Product availability and prices are not shown until they are verified by Square.</div>';
 }
 
+function renderDeliveryDates(fulfillment) {
+  const dates = Array.isArray(fulfillment?.availableDates) ? fulfillment.availableDates : [];
+  deliveryDate.replaceChildren(new Option('Choose an available weekday', ''), ...dates.map((date) => new Option(new Intl.DateTimeFormat('en-US', { timeZone: fulfillment.timeZone || 'America/Los_Angeles', weekday: 'long', month: 'short', day: 'numeric', year: 'numeric' }).format(new Date(`${date}T12:00:00Z`)), date)));
+  deliveryDate.disabled = !dates.length;
+}
+
 function renderCatalog(items) {
   if (!Array.isArray(items) || !items.length) return renderUnavailable();
   catalogReady = true; updateCart();
@@ -75,13 +82,13 @@ function renderCatalog(items) {
 
 fetch(CATALOG_ENDPOINT, { headers: { Accept: 'application/json' } })
   .then((response) => response.ok ? response.json() : Promise.reject(response.status))
-  .then((payload) => renderCatalog(payload.items))
+  .then((payload) => { renderDeliveryDates(payload.fulfillment); renderCatalog(payload.items); })
   .catch(renderUnavailable);
 
 form.addEventListener('submit', (event) => {
   event.preventDefault();
   if (!form.reportValidity() || !cart.size) return;
-  const draft = { items: [...cart.values()].map(({ variationId, quantity }) => ({ variationId, quantity })), customer: { name: document.querySelector('#customer-name').value, email: document.querySelector('#customer-email').value }, notes: document.querySelector('#order-notes').value };
+  const draft = { items: [...cart.values()].map(({ variationId, quantity }) => ({ variationId, quantity })), customer: { name: document.querySelector('#customer-name').value, email: document.querySelector('#customer-email').value }, deliveryDate: deliveryDate.value, notes: document.querySelector('#order-notes').value };
   const stored = JSON.parse(sessionStorage.getItem('cdawgs-geocon-checkout-draft') || 'null');
   const same = stored && JSON.stringify(stored.payload) === JSON.stringify(draft);
   const key = same ? stored.key : crypto.randomUUID();

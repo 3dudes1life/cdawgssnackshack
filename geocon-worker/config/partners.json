@@ -6,7 +6,18 @@
       "active": true,
       "businessName": "GEOCON",
       "discountBps": 1500,
-      "fulfillment": { "officeDelivery": true, "standardShipping": false, "minimumOrderCents": 0 },
+      "fulfillment": {
+        "officeDelivery": true,
+        "standardShipping": false,
+        "minimumOrderCents": 0,
+        "deliveryScheduling": {
+          "timeZone": "America/Los_Angeles",
+          "minPreparationHours": 72,
+          "maxDaysInAdvance": 30,
+          "deliveryWeekdays": [1, 2, 3, 4, 5],
+          "blackoutDates": []
+        }
+      },
       "orderingMode": "employee",
       "invoiceLabel": "GEOCON Employee Order",
       "accessVerification": { "mode": "owner-configured" },

@@ -9,10 +9,10 @@ export function cents(value) {
   return value;
 }
 
-export function quote(items, catalog, discountBps = DISCOUNT_BPS) {
+export function quote(items, catalog, discountBps = DISCOUNT_BPS, maxQuantityPerVariation = 50) {
   if (!Array.isArray(items) || items.length < 1 || items.length > 40) throw new Error('invalid_items');
   const lines = items.map(({ variationId, quantity }) => {
-    if (typeof variationId !== 'string' || !Number.isInteger(quantity) || quantity < 1 || quantity > 50) throw new Error('invalid_line');
+    if (typeof variationId !== 'string' || !Number.isInteger(quantity) || quantity < 1 || quantity > maxQuantityPerVariation) throw new Error('invalid_line');
     const product = catalog.find((entry) => entry.variationId === variationId && entry.eligible && entry.available);
     if (!product) throw new Error('unavailable_product');
     const baseCents = cents(product.priceCents) * quantity;
@@ -30,5 +30,5 @@ export function orderFingerprint(order) {
 export function validateOrderInput(value) {
   if (!value || typeof value !== 'object' || !Array.isArray(value.items) || typeof value.customer?.name !== 'string' || typeof value.customer?.email !== 'string') throw new Error('invalid_order');
   if (value.customer.name.trim().length < 1 || value.customer.name.length > 120 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.customer.email)) throw new Error('invalid_customer');
-  return { items: value.items, customer: { name: value.customer.name.trim(), email: value.customer.email.trim().toLowerCase() }, notes: typeof value.notes === 'string' ? value.notes.slice(0, 500) : '' };
+  return { items: value.items, customer: { name: value.customer.name.trim(), email: value.customer.email.trim().toLowerCase() }, deliveryDate: value.deliveryDate, notes: typeof value.notes === 'string' ? value.notes.slice(0, 500) : '' };
 }

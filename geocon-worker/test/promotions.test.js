@@ -41,9 +41,16 @@ test('honors product and quantity or subtotal eligibility in mixed carts', () =>
   assert.equal(mixed.lines.find((line) => line.variationId === regular.variationId).discountBps, 1500);
 });
 test('fails closed for active unsupported automatic public promotion rules', () => {
-  const policy = publicPromotionPolicy(objects({ extra: { customer_group_ids_any: ['group'] } }), Date.parse('2030-06-01T12:00:00Z'));
-  const catalog = decorateCatalogWithPromotions([holiday], policy);
-  assert.equal(catalog[0].ambiguousPromotion, true);
+  for (const promotion of [objects({ extra: { customer_group_ids_any: ['group'] } }), objects({ extra: { discount_target_scope: 'WHOLE_PURCHASE' } }), objects({ extra: { minimum_quantity_exact: 2 } }), objects({ extra: { max_applications_per_attachment: 2 } })]) {
+    const policy = publicPromotionPolicy(promotion, Date.parse('2030-06-01T12:00:00Z'));
+    assert.equal(decorateCatalogWithPromotions([holiday], policy)[0].ambiguousPromotion, true);
+  }
+});
+test('fails closed for every product when an active promotion has an unresolved product set', () => {
+  const unresolved = objects().filter((object) => object.type !== 'PRODUCT_SET');
+  const policy = publicPromotionPolicy(unresolved, Date.parse('2030-06-01T12:00:00Z'));
+  assert.equal(policy.ambiguousAll, true);
+  assert.equal(decorateCatalogWithPromotions([regular, holiday], policy).every((item) => item.ambiguousPromotion), true);
 });
 test('binds selected promotion and cent rounding into the confirmed quote', async () => {
   const catalog = catalogWithPromotion({ percentage: '15' }); const value = quoteWith(catalog, [{ variationId: holiday.variationId, quantity: 1 }]);

@@ -22,7 +22,7 @@
       "secrets": { "required": ["SQUARE_ACCESS_TOKEN"] },
       "vars": {
         "PUBLIC_ORIGIN": "https://cdawgssnackshack.com",
-        "ORDER_MODE": "production-disabled",
+        "ORDER_MODE": "production-enabled",
         "SQUARE_API_VERSION": "2026-11-18",
         "SQUARE_LOCATION_ID": "L0575AEJH49FF",
         "GEOCON_DISCOUNT_BPS": "1500",

@@ -3,3 +3,4 @@ geocon-worker/.wrangler/
 geocon-worker/node_modules/
 geocon-worker/.playwright-browsers/
 geocon-worker/evidence/
+geocon-worker/.wrangler-sandbox-state/

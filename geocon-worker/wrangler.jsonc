@@ -9,6 +9,7 @@
     "ORDER_MODE": "sandbox",
     "GEOCON_DISCOUNT_BPS": "1500"
   },
+  "secrets": { "required": ["SQUARE_ACCESS_TOKEN"] },
   "durable_objects": { "bindings": [{ "name": "IDEMPOTENCY", "class_name": "OrderIdempotency" }] },
   "exports": { "OrderIdempotency": { "type": "durable-object", "storage": "sqlite" } },
   "observability": { "enabled": true, "logs": { "enabled": true, "head_sampling_rate": 1 }, "traces": { "enabled": true, "head_sampling_rate": 0.01 } }

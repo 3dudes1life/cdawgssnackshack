@@ -38,7 +38,7 @@ Use a Square production token restricted to the catalog, customer, order, invoic
 4. In a separately approved activation commit, change `ORDER_MODE` to `production-enabled`, then deploy conservatively:
 
 ```sh
-./node_modules/.bin/wrangler deploy --env production --strict --durable-objects-code-update-mode deferred
+./node_modules/.bin/wrangler deploy --env production --strict --durable-objects-code-update-mode 'deferred 30s'
 ```
 
 5. Use a single open-access smoke test: verify catalog access, an authoritative quote, an unavailable-date rejection, a residential-location rejection, the required Mira Mesa acknowledgment, the 96-cookie rejection, and a checkout-specific payment-status read. Do not create a live invoice unless explicitly authorized.

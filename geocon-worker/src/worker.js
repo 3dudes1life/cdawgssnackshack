@@ -3,6 +3,7 @@ import { fixtureCatalog } from './fixtures.js';
 import { SquareClient } from './square-client.js';
 import eligibility from '../config/eligibility.json' with { type: 'json' };
 import partners from '../config/partners.json' with { type: 'json' };
+import { DurableObject } from 'cloudflare:workers';
 
 function allowed(request, env) { return new URL(request.url).origin === env.PUBLIC_ORIGIN || request.headers.get('origin') === env.PUBLIC_ORIGIN; }
 function cors(request, env) { return allowed(request, env) ? { 'access-control-allow-origin': env.PUBLIC_ORIGIN, vary: 'Origin' } : {}; }
@@ -17,8 +18,8 @@ function partnerFor(pathname) {
   return partners.partners.find((partner) => partner.slug === slug && partner.active);
 }
 
-export class OrderIdempotency {
-  constructor(ctx) { this.ctx = ctx; }
+export class OrderIdempotency extends DurableObject {
+  constructor(ctx, env) { super(ctx, env); this.ctx = ctx; }
   async begin(fingerprint) {
     const existing = await this.ctx.storage.get('record');
     if (existing?.fingerprint !== fingerprint) throw new Error('idempotency_key_reused');

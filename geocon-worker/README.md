@@ -27,3 +27,11 @@ Square invoices require an Orders API order and cannot use automatically applied
 Use a production token limited to catalog/location/inventory read scopes and set `ORDER_MODE=production-readonly`. This Worker does not submit orders outside `sandbox`. First run `locations()`, then paginate `catalog()`, `taxes()`, and `inventory()`; copy only product IDs and approval decisions into `config/eligibility.json`. The allowlist is intentionally empty until that owner review occurs.
 
 The adapter includes customer lookup/create, explicit-discount order creation, draft-invoice creation, publish, and invoice-status retrieval for the Sandbox flow. Production invoice/customer operations are neither enabled nor authorized.
+
+## Current Sandbox evidence and blocker
+
+A synthetic GEOCON Sandbox order was created with a 15% explicit discount ($24.00 retail → $20.40 order total) and a published, unpaid Square invoice with a hosted payment URL. The installed Sandbox token returned `403 FORBIDDEN` for `POST /v2/payments`; add the Square Payments API write permission before attempting the authorized Sandbox payment verification. No production records were created.
+
+## Partner-ready policy, without partner sprawl
+
+`config/partners.json` contains exactly one active partner: GEOCON. It establishes a server-side policy boundary for slug, permanent discount, fulfillment, invoice label, access-verification mode, and eligibility manifest. It creates no additional route, Square location, Worker, dashboard, product catalog, or shipping integration. Any future partner must be explicitly approved and added to this same policy file.

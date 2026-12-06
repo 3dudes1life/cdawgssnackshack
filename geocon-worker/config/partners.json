@@ -1,0 +1,16 @@
+{
+  "schemaVersion": 1,
+  "partners": [
+    {
+      "slug": "geocon",
+      "active": true,
+      "businessName": "GEOCON",
+      "discountBps": 1500,
+      "fulfillment": { "officeDelivery": true, "standardShipping": false, "minimumOrderCents": 0 },
+      "orderingMode": "employee",
+      "invoiceLabel": "GEOCON Employee Order",
+      "accessVerification": { "mode": "owner-configured" },
+      "eligibilityManifest": "eligibility.json"
+    }
+  ]
+}

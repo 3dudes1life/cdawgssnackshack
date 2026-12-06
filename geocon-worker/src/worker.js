@@ -2,6 +2,7 @@ import { json, orderFingerprint, quote, validateOrderInput } from './domain.js';
 import { fixtureCatalog } from './fixtures.js';
 import { SquareClient } from './square-client.js';
 import eligibility from '../config/eligibility.json' with { type: 'json' };
+import partners from '../config/partners.json' with { type: 'json' };
 
 function allowed(request, env) { return new URL(request.url).origin === env.PUBLIC_ORIGIN || request.headers.get('origin') === env.PUBLIC_ORIGIN; }
 function cors(request, env) { return allowed(request, env) ? { 'access-control-allow-origin': env.PUBLIC_ORIGIN, vary: 'Origin' } : {}; }
@@ -10,6 +11,10 @@ async function catalog(env) {
   const all = env.ORDER_MODE === 'fixture' ? fixtureCatalog : await new SquareClient(env).catalog();
   const approved = new Set(eligibility.eligibleVariationIds);
   return all.map((item) => ({ ...item, eligible: env.ORDER_MODE === 'fixture' ? item.eligible : approved.has(item.variationId), seasonal: eligibility.featuredCollection.variationIds.includes(item.variationId) }));
+}
+function partnerFor(pathname) {
+  const slug = pathname.split('/')[2];
+  return partners.partners.find((partner) => partner.slug === slug && partner.active);
 }
 
 export class OrderIdempotency {
@@ -33,6 +38,8 @@ export default {
     if (request.method === 'OPTIONS') return new Response(null, { headers: { ...headers, 'access-control-allow-methods': 'GET,POST,OPTIONS', 'access-control-allow-headers': 'content-type,idempotency-key' } });
     if (!allowed(request, env)) return json(403, { error: 'origin_not_allowed' }, headers);
     try {
+      const partner = partnerFor(url.pathname);
+      if (!partner && url.pathname.startsWith('/geocon/api/')) return json(404, { error: 'partner_not_found' }, headers);
       if (request.method === 'GET' && url.pathname === '/geocon/api/catalog') {
         const items = (await catalog(env)).filter((item) => item.eligible && item.available);
         return json(200, { items }, { ...headers, 'cache-control': 'private, max-age=60' });

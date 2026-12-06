@@ -27,7 +27,7 @@ export class SquareClient {
   async locations() { return this.request('/v2/locations'); }
   async taxes() { return this.request('/v2/catalog/list?types=TAX'); }
   async inventory(variationIds) { return this.request('/v2/inventory/batch-retrieve-counts', 'POST', { catalog_object_ids: variationIds, location_ids: [this.env.SQUARE_LOCATION_ID] }); }
-  async image(imageId) { return this.request(`/v2/catalog/image/${imageId}`); }
+  async image(imageId) { return this.request(`/v2/catalog/object/${encodeURIComponent(imageId)}`); }
   async findOrCreateCustomer({ name, email, idempotencyKey }) {
     const found = await this.request('/v2/customers/search', 'POST', { query: { filter: { email_address: { exact: email } } }, limit: 1 });
     if (found.customers?.[0]) return found.customers[0];

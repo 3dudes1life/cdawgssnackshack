@@ -89,7 +89,7 @@ export default {
         if (availability.orderingPaused) return json(409, { error: 'ordering_paused' }, headers);
         const value = quoted(input, await catalog(env), env);
         value.fulfillment = { requestedDeliveryDate: input.deliveryDate, status: 'REQUESTED_NOT_GUARANTEED', schedulingBeginsAfterPayment: true };
-        if (value.taxStatus !== 'configured' && env.ORDER_MODE !== 'sandbox') return json(409, { error: 'square_tax_configuration_required', quote: value }, headers);
+        if (!['taxable', 'exempt_packaged_takeout'].includes(value.taxStatus) && env.ORDER_MODE !== 'sandbox') return json(409, { error: 'square_tax_configuration_required', quote: value }, headers);
         const fingerprint = orderFingerprint(input); const state = env.IDEMPOTENCY.getByName(`order:${key}`); const begun = await state.begin(fingerprint);
         if (begun.state === 'complete') return json(200, begun.result, headers);
         let record = begun.record;
@@ -129,7 +129,9 @@ export default {
       }
       if (request.method === 'GET' && /^\/geocon\/api\/image\/[A-Z0-9]+$/.test(url.pathname)) {
         const image = await new SquareClient(env).image(url.pathname.split('/').pop());
-        return Response.redirect(image.image.url, 302);
+        const object = image.object;
+        if (object?.type !== 'IMAGE' || object.is_deleted || !/^https:\/\//.test(object.image_data?.url || '')) return json(404, { error: 'catalog_image_not_found' }, headers);
+        return Response.redirect(object.image_data.url, 302);
       }
       return json(404, { error: 'not_found' }, headers);
     } catch (error) {

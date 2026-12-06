@@ -109,7 +109,18 @@ form.addEventListener('submit', (event) => {
   const same = stored && JSON.stringify(stored.payload) === JSON.stringify(draft);
   const key = same ? stored.key : crypto.randomUUID();
   sessionStorage.setItem('cdawgs-geocon-checkout-draft', JSON.stringify({ key, payload: draft })); checkout.disabled = true;
-  apiFetch('/geocon/api/orders', { method: 'POST', headers: { 'content-type': 'application/json', 'idempotency-key': key }, body: JSON.stringify(draft) })
+  apiFetch('/geocon/api/quote', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(draft) })
+    .then(async (response) => ({ ok: response.ok, body: await response.json() }))
+    .then(({ ok, body }) => {
+      if (!ok) throw new Error(body.error || 'quote_failed');
+      document.querySelector('#retail-total').textContent = currency.format(body.retailCents / 100);
+      document.querySelector('#savings-total').textContent = `−${currency.format(body.discountCents / 100)}`;
+      document.querySelector('#order-total').textContent = currency.format(body.totalCents / 100);
+      const detail = `Retail ${currency.format(body.retailCents / 100)}\nGEOCON savings −${currency.format(body.discountCents / 100)}\nTax ${currency.format(body.taxCents / 100)}\nOffice delivery $0.00\nTotal ${currency.format(body.totalCents / 100)}\nRequested delivery ${body.fulfillment.requestedDeliveryDate}\nExclusive GEOCON Mira Mesa office delivery.`;
+      if (!window.confirm(`Confirm your authoritative order quote:\n\n${detail}`)) throw new Error('quote_not_confirmed');
+      return apiFetch('/geocon/api/orders', { method: 'POST', headers: { 'content-type': 'application/json', 'idempotency-key': key }, body: JSON.stringify(draft) });
+    })
+    .then(async (response) => ({ ok: response.ok, body: await response.json() }))
     .then(async (response) => ({ ok: response.ok, body: await response.json() }))
     .then(({ ok, body }) => { if (!ok) throw new Error(body.error || 'checkout_failed'); sessionStorage.removeItem('cdawgs-geocon-checkout-draft'); localStorage.setItem('cdawgs-geocon-checkout', JSON.stringify({ id: body.checkoutId, paymentUrl: body.paymentUrl })); announce('Order created. Opening Square secure payment…'); window.location.assign(body.paymentUrl); })
     .catch((error) => announce(`Checkout needs attention: ${error.message}`))

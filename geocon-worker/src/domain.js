@@ -32,7 +32,7 @@ export function quote(items, catalog, discountBps = DISCOUNT_BPS, maxQuantityPer
   const subtotalCents = retailCents - discountCents;
   const taxable = taxPolicy.mode === 'taxable';
   const taxCents = taxable ? Math.round(subtotalCents * Number(taxPolicy.rateBps || 0) / 10000) : 0;
-  return { lines, cookieCount, retailCents, discountCents, subtotalCents, taxCents, totalCents: subtotalCents + taxCents, shippingCents: 0, taxStatus: taxable ? 'taxable' : 'proposed_exempt_owner_review_required' };
+  return { lines, cookieCount, retailCents, discountCents, subtotalCents, taxCents, totalCents: subtotalCents + taxCents, shippingCents: 0, taxStatus: taxable ? 'taxable' : taxPolicy.approved ? 'exempt_packaged_takeout' : 'tax_policy_not_approved' };
 }
 
 export function orderFingerprint(order) {

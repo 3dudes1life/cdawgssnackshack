@@ -27,7 +27,7 @@ async function catalog(env) {
   const all = env.ORDER_MODE === 'fixture' ? fixtureCatalog : await new SquareClient(env).catalog();
   return all.map((item) => ({ ...item, eligible: env.ORDER_MODE === 'sandbox' ? true : item.eligible, seasonal: eligibility.featuredCollection.variationIds.includes(item.variationId) }));
 }
-function taxForQuote() { return { mode: taxPolicy.active && taxPolicy.geoconTreatment === 'taxable' ? 'taxable' : 'exempt', rateBps: taxPolicy.taxableTestRateBps }; }
+function taxForQuote() { return { mode: taxPolicy.active && taxPolicy.geoconTreatment === 'taxable' ? 'taxable' : 'exempt', rateBps: taxPolicy.taxableTestRateBps, approved: taxPolicy.active && taxPolicy.status === 'owner-approved-exempt-packaged-takeout' }; }
 function approvedTax() { return taxPolicy.active && taxPolicy.geoconTreatment === 'taxable' ? taxPolicy : undefined; }
 function quoted(input, inventory, env) { return quote(input.items, inventory, Number(env.GEOCON_DISCOUNT_BPS || 1500), availability.maxQuantityPerVariation, availability.maxCookiesPerOrder, taxForQuote()); }
 function partnerFor(pathname) {
@@ -74,7 +74,7 @@ export default {
       }
       if (url.pathname.startsWith('/geocon/api/')) await requireSession(request, env);
       if (request.method === 'GET' && url.pathname === '/geocon/api/catalog') {
-        const items = (await catalog(env)).filter((item) => item.eligible && item.available);
+        const items = (await catalog(env)).filter((item) => item.eligible && item.available).map((item) => ({ ...item, imageUrl: item.imageId ? `https://api.cdawgssnackshack.com/geocon/api/image/${item.imageId}` : null }));
         return json(200, { items, fulfillment: fulfillmentFor(partner) }, { ...headers, 'cache-control': 'private, max-age=60' });
       }
       if (request.method === 'POST' && url.pathname === '/geocon/api/quote') {
@@ -83,7 +83,7 @@ export default {
         return json(200, { ...value, fulfillment: { requestedDeliveryDate: input.deliveryDate, status: 'REQUESTED_NOT_GUARANTEED', schedulingBeginsAfterPayment: true } }, headers);
       }
       if (request.method === 'POST' && url.pathname === '/geocon/api/orders') {
-        if (env.ORDER_MODE !== 'sandbox') return json(403, { error: 'order_submission_disabled' }, headers);
+        if (!['sandbox', 'production-enabled'].includes(env.ORDER_MODE)) return json(403, { error: 'order_submission_disabled' }, headers);
         const input = validateOrderInput(await request.json()); input.deliveryDate = validateDeliveryDate(input.deliveryDate, fulfillmentFor(partner)); const deliveryLocation = requireExclusiveFulfillment(input, partner); const key = idempotencyKey(request);
         if (availability.orderingPaused) return json(409, { error: 'ordering_paused' }, headers);
         const value = quoted(input, await catalog(env), env);
@@ -115,7 +115,7 @@ export default {
         return json(201, result, headers);
       }
       if (request.method === 'GET' && url.pathname.startsWith('/geocon/api/orders/')) {
-        if (env.ORDER_MODE !== 'sandbox') return json(403, { error: 'status_lookup_disabled' }, headers);
+        if (env.ORDER_MODE === 'fixture') return json(403, { error: 'status_lookup_disabled' }, headers);
         const key = url.pathname.split('/').pop(); const supplied = request.headers.get('idempotency-key');
         if (supplied !== key) return json(403, { error: 'checkout_authorization_required' }, headers);
         const record = await env.IDEMPOTENCY.getByName(`order:${key}`).read();
@@ -125,6 +125,10 @@ export default {
         const requestedDeliveryDate = record.result.quote?.fulfillment?.requestedDeliveryDate;
         const deliveryStatus = paid ? (requestedDeliveryDate && availableDeliveryDates(fulfillmentFor(partner)).includes(requestedDeliveryDate) ? 'SCHEDULING_PENDING_CONFIRMATION' : 'RESCHEDULING_REQUIRED') : 'SCHEDULING_BEGINS_AFTER_PAYMENT';
         return json(200, { checkoutId: key, stage: paid ? 'PAID' : record.result.stage, paymentStatus: invoice.invoice.status, paymentUrl: paid ? undefined : invoice.invoice.public_url, orderId: record.result.orderId, requestedDeliveryDate, deliveryStatus }, headers);
+      }
+      if (request.method === 'GET' && /^\/geocon\/api\/image\/[A-Z0-9]+$/.test(url.pathname)) {
+        const image = await new SquareClient(env).image(url.pathname.split('/').pop());
+        return Response.redirect(image.image.url, 302);
       }
       return json(404, { error: 'not_found' }, headers);
     } catch (error) {

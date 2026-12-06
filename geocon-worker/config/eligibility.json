@@ -3,6 +3,6 @@
   "description": "Dynamic eligibility policy: include only visible, non-archived public Square Online cookie products and sellable, fixed-price variations in the configured retail channel. Exclude internal labels such as $24.99 DZ. This snapshot is release evidence, not a frozen allowlist.",
   "publicRetailChannelId": "CH_MWZibv89GC1ETPB1NCtgbsx9sCW6ZZQqepAonVR29945o",
   "snapshot": { "capturedAt": "2026-12-06", "channelItems": 28, "fixedPriceVariations": 72 },
-  "featuredCollection": { "name": "Christmas", "variationIds": [] },
+  "featuredCollection": { "name": "Christmas", "variationIds": ["344ZGJCMTMTJRL2FC5IOAMGF", "AQUYHVFXPG3AFOVURCB6TFXU", "UBXNDFGXSH6LAOR3SYYIQW7J", "AQ3DUN5QM6F7E6HPAUSGTGVE", "R6WIZNZWYAEMRD3QCBU6KP6N", "5WQQVLIGQVDGJKVXRW5P4EQW"] },
   "eligibleVariationIds": []
 }

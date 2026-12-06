@@ -20,7 +20,19 @@ export class SquareClient {
   async locations() { return this.request('/v2/locations'); }
   async taxes() { return this.request('/v2/catalog/list?types=TAX'); }
   async inventory(variationIds) { return this.request('/v2/inventory/batch-retrieve-counts', 'POST', { catalog_object_ids: variationIds, location_ids: [this.env.SQUARE_LOCATION_ID] }); }
+  async findOrCreateCustomer({ name, email, idempotencyKey }) {
+    const found = await this.request('/v2/customers/search', 'POST', { query: { filter: { email_address: { exact: email } } }, limit: 1 });
+    if (found.customers?.[0]) return found.customers[0];
+    const [givenName, ...rest] = name.split(/\s+/);
+    const created = await this.request('/v2/customers', 'POST', { idempotency_key: idempotencyKey, given_name: givenName, family_name: rest.join(' '), email_address: email, reference_id: 'GEOCON' });
+    return created.customer;
+  }
   async createOrder({ quote: value, customerId, idempotencyKey, referenceId }) {
     return this.request('/v2/orders', 'POST', { idempotency_key: idempotencyKey, order: { location_id: this.env.SQUARE_LOCATION_ID, reference_id: referenceId, customer_id: customerId, line_items: value.lines.map((line) => ({ catalog_object_id: line.variationId, quantity: String(line.quantity), base_price_money: { amount: line.baseCents / line.quantity, currency: 'USD' } })), discounts: [{ name: 'GEOCON employee discount', percentage: '15', scope: 'ORDER' }], pricing_options: { auto_apply_discounts: false, auto_apply_taxes: false } } });
   }
+  async createInvoice({ orderId, customerId, idempotencyKey }) {
+    return this.request('/v2/invoices', 'POST', { idempotency_key: idempotencyKey, invoice: { location_id: this.env.SQUARE_LOCATION_ID, order_id: orderId, primary_recipient: { customer_id: customerId }, delivery_method: 'EMAIL', title: 'GEOCON Employee Order', description: 'GEOCON office delivery/pickup — full payment requested.', payment_requests: [{ request_type: 'BALANCE', automatic_payment_source: 'NONE' }] } });
+  }
+  async publishInvoice({ invoiceId, version, idempotencyKey }) { return this.request(`/v2/invoices/${invoiceId}/publish`, 'POST', { version, idempotency_key: idempotencyKey }); }
+  async invoice(invoiceId) { return this.request(`/v2/invoices/${invoiceId}`); }
 }

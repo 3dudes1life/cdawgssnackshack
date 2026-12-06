@@ -21,3 +21,9 @@ The planned binding is one SQLite-backed Durable Object namespace, supported on 
 - Owner authorization for a Cloudflare account, Worker deployment, route, and production activation.
 
 Square invoices require an Orders API order and cannot use automatically applied pricing rules; the final integration must submit explicit discount/tax treatment and verify final totals from Square.
+
+## Read-only production catalog procedure
+
+Use a production token limited to catalog/location/inventory read scopes and set `ORDER_MODE=production-readonly`. This Worker does not submit orders outside `sandbox`. First run `locations()`, then paginate `catalog()`, `taxes()`, and `inventory()`; copy only product IDs and approval decisions into `config/eligibility.json`. The allowlist is intentionally empty until that owner review occurs.
+
+The adapter includes customer lookup/create, explicit-discount order creation, draft-invoice creation, publish, and invoice-status retrieval for the Sandbox flow. Production invoice/customer operations are neither enabled nor authorized.

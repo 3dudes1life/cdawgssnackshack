@@ -1,11 +1,16 @@
 import { json, orderFingerprint, quote, validateOrderInput } from './domain.js';
 import { fixtureCatalog } from './fixtures.js';
 import { SquareClient } from './square-client.js';
+import eligibility from '../config/eligibility.json' with { type: 'json' };
 
 function allowed(request, env) { return new URL(request.url).origin === env.PUBLIC_ORIGIN || request.headers.get('origin') === env.PUBLIC_ORIGIN; }
 function cors(request, env) { return allowed(request, env) ? { 'access-control-allow-origin': env.PUBLIC_ORIGIN, vary: 'Origin' } : {}; }
 function idempotencyKey(request) { const key = request.headers.get('idempotency-key'); if (!key || key.length < 16 || key.length > 128) throw new Error('missing_idempotency_key'); return key; }
-async function catalog(env) { return env.ORDER_MODE === 'fixture' ? fixtureCatalog : new SquareClient(env).catalog(); }
+async function catalog(env) {
+  const all = env.ORDER_MODE === 'fixture' ? fixtureCatalog : await new SquareClient(env).catalog();
+  const approved = new Set(eligibility.eligibleVariationIds);
+  return all.map((item) => ({ ...item, eligible: env.ORDER_MODE === 'fixture' ? item.eligible : approved.has(item.variationId), seasonal: eligibility.featuredCollection.variationIds.includes(item.variationId) }));
+}
 
 export class OrderIdempotency {
   constructor(ctx) { this.ctx = ctx; }
@@ -18,6 +23,8 @@ export class OrderIdempotency {
     return { state: 'new' };
   }
   async complete(result) { const record = await this.ctx.storage.get('record'); await this.ctx.storage.put('record', { ...record, result, completedAt: Date.now() }); }
+  async update(fields) { const record = await this.ctx.storage.get('record'); await this.ctx.storage.put('record', { ...record, ...fields, updatedAt: Date.now() }); return await this.ctx.storage.get('record'); }
+  async read() { return this.ctx.storage.get('record'); }
 }
 
 export default {
@@ -42,6 +49,10 @@ export default {
         const fingerprint = orderFingerprint(input); const state = env.IDEMPOTENCY.getByName(`order:${key}`); const begun = await state.begin(fingerprint);
         if (begun.state === 'complete') return json(200, begun.result, headers);
         if (begun.state === 'in_progress') return json(409, { error: 'order_in_progress' }, headers);
+      }
+      if (request.method === 'GET' && url.pathname.startsWith('/geocon/api/orders/')) {
+        if (env.ORDER_MODE !== 'sandbox') return json(403, { error: 'status_lookup_disabled' }, headers);
+        return json(501, { error: 'status_lookup_requires_authorized_order_token' }, headers);
       }
       return json(404, { error: 'not_found' }, headers);
     } catch (error) {

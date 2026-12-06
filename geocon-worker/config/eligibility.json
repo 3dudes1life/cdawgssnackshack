@@ -1,0 +1,6 @@
+{
+  "schemaVersion": 1,
+  "description": "Owner-reviewable allowlist. Keep empty until Square catalog IDs are read and explicitly approved.",
+  "featuredCollection": { "name": "Christmas", "variationIds": [] },
+  "eligibleVariationIds": []
+}

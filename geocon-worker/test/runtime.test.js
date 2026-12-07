@@ -51,10 +51,12 @@ describe('Worker runtime routes', () => {
     const item = { id: 'TESTITEM', item_data: { name: 'Test Cookies 12 Pack', ecom_visibility: 'VISIBLE', channels: ['CHANNEL'], variations: [variation] } };
     const amount = 2040;
     let orderWrites = 0;
+    let imageBatchReads = 0;
     vi.stubGlobal('fetch', async (url, init = {}) => {
       const path = new URL(url).pathname; const body = init.body ? JSON.parse(init.body) : {};
       if (path.endsWith('/search-catalog-items')) return Response.json({ items: [item] });
       if (path.endsWith('/catalog/list')) return Response.json({ objects: [] });
+      if (path.endsWith('/catalog/batch-retrieve')) { imageBatchReads += 1; expect(body.object_ids).toEqual(['ELIGIBLEIMAGE']); return Response.json({ objects: [{ id: 'ELIGIBLEIMAGE', type: 'IMAGE', image_data: { url: 'https://square-cdn.test/eligible.jpg' } }] }); }
       if (path.endsWith('/customers/search')) return Response.json({ customers: [] });
       if (path === '/v2/customers') return Response.json({ customer: { id: 'CUSTOMER' } });
       if (path === '/v2/orders') { orderWrites += 1; expect(body.order.pricing_options.auto_apply_discounts).toBe(false); expect(body.order.discounts).toMatchObject([{ name: 'GEOCON Exclusive', percentage: '15', scope: 'LINE_ITEM' }]); return Response.json({ order: { id: 'ORDER', total_money: { amount, currency: 'USD' } } }); }
@@ -63,7 +65,9 @@ describe('Worker runtime routes', () => {
       throw new Error(`unmocked ${path}`);
     });
     try {
-      const catalog = await request('/geocon/api/catalog'); const date = (await catalog.json()).fulfillment.availableDates[0];
+      item.item_data.image_ids = ['ELIGIBLEIMAGE'];
+      const catalog = await request('/geocon/api/catalog'); const catalogBody = await catalog.json(); const date = catalogBody.fulfillment.availableDates[0];
+      expect(catalogBody.items[0].imageUrl).toBe('https://square-cdn.test/eligible.jpg'); expect(catalogBody.items[0].imageUrl).not.toContain('/geocon/api/image/'); expect(imageBatchReads).toBe(1);
       const input = { items: [{ variationId: 'TESTVARIATION', quantity: 1 }], customer: { name: 'Runtime Customer', email: 'runtime@example.test' }, deliveryDate: date, deliveryLocation: 'GEOCON_MIRA_MESA', fulfillmentAcknowledged: true };
       const quote = await request('/geocon/api/quote', { method: 'POST', headers: { 'content-type': 'application/json', 'cf-connecting-ip': '198.51.100.20' }, body: JSON.stringify(input) });
       expect(quote.status).toBe(200); input.confirmedQuote = (await quote.json()).confirmation;

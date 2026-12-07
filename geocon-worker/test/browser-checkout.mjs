@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { access, mkdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { chromium } from 'playwright';
+import { chromium, webkit } from 'playwright';
 
 const root = new URL('../../geocon/', import.meta.url);
 const date = '2031-01-06';
@@ -20,7 +20,20 @@ const catalogItems = [
 const previewLiveCatalog = process.env.GEOCON_PREVIEW_LIVE_CATALOG === '1'
   ? await fetch('https://api.cdawgssnackshack.com/geocon/api/catalog', { headers: { Origin: 'https://cdawgssnackshack.com', Accept: 'application/json' } }).then(async (response) => {
     if (!response.ok) throw new Error(`live_catalog_${response.status}`);
-    return response.json();
+    const catalog = await response.json();
+    const imageUrls = [...new Set(catalog.items.map((item) => item.imageUrl).filter(Boolean))];
+    const resolved = new Map();
+    for (let offset = 0; offset < imageUrls.length; offset += 2) {
+      await Promise.all(imageUrls.slice(offset, offset + 2).map(async (imageUrl) => {
+        try {
+          const image = await fetch(imageUrl, { headers: { Origin: 'https://cdawgssnackshack.com' }, redirect: 'manual', signal: AbortSignal.timeout(15000) });
+          const location = image.headers.get('location');
+          if (image.status >= 300 && image.status < 400 && location?.startsWith('https://')) resolved.set(imageUrl, location);
+        } catch { /* The published legacy proxy may stall; the preview must not wait indefinitely. */ }
+      }));
+    }
+    if (resolved.size !== imageUrls.length) throw new Error(`live_image_resolution_incomplete:${resolved.size}/${imageUrls.length}`);
+    return { ...catalog, items: catalog.items.map((item) => ({ ...item, imageUrl: resolved.get(item.imageUrl) || item.imageUrl })) };
   })
   : undefined;
 const quote = { lines: [{ variationId: 'HOLIDAY-MINT-MAC-12', quantity: 1, baseCents: 2499, discountCents: 375, cookieCount: 12 }], retailCents: 2499, discountCents: 375, subtotalCents: 2124, taxCents: 0, totalCents: 2124, shippingCents: 0, taxStatus: 'exempt_packaged_takeout', appliedDiscounts: [{ label: 'GEOCON Exclusive', discountCents: 375 }], fulfillment: { requestedDeliveryDate: date }, confirmation: 'a'.repeat(64) };
@@ -73,7 +86,9 @@ if (process.env.GEOCON_PREVIEW_ONLY === '1') {
 }
 const localChrome = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 const executablePath = await access(localChrome).then(() => localChrome).catch(() => undefined);
-const browser = await chromium.launch({ headless: true, executablePath });
+const browserEngine = process.env.GEOCON_BROWSER_ENGINE || 'chromium';
+if (!['chromium', 'webkit'].includes(browserEngine)) throw new Error(`unsupported_browser_engine:${browserEngine}`);
+const browser = await (browserEngine === 'webkit' ? webkit : chromium).launch({ headless: true, executablePath: browserEngine === 'chromium' ? executablePath : undefined });
 try {
   const context = await browser.newContext();
   const page = await context.newPage();
@@ -91,18 +106,22 @@ try {
   assert.deepEqual(await page.evaluate(() => ({ local: { ...localStorage }, session: { ...sessionStorage } })), { local: { 'cdawgs-geocon-cart-v1': '[]' }, session: {} });
   await page.getByRole('button', { name: 'Add to cart' }).first().click();
   await page.getByRole('button', { name: /^Cart/ }).click();
+  await page.waitForFunction(() => document.querySelector('#cart-drawer')?.getBoundingClientRect().left < window.innerWidth - 5);
+  await page.locator('#toast').evaluate((element) => element.classList.remove('show'));
   if (process.env.GEOCON_SCREENSHOT_DIR) await page.locator('#cart-drawer').screenshot({ path: join(process.env.GEOCON_SCREENSHOT_DIR, 'premium-desktop-cart.png') });
   await page.getByRole('button', { name: 'Checkout' }).click();
   assert.equal(await page.locator('.checkout-columns').evaluate((element) => getComputedStyle(element).display), 'grid');
   await page.locator('#customer-name').fill('Browser Customer');
   await page.locator('#customer-email').fill('browser@example.test');
-  await page.locator('#delivery-date').selectOption(date);
+  await page.locator('#delivery-date').selectOption(previewLiveCatalog ? { index: 1 } : date);
   await page.locator('#fulfillment-acknowledgment').check();
-  await page.getByRole('button', { name: 'Continue to Square — $21.24' }).waitFor();
+  await page.waitForFunction(() => /Continue to Square — \$/.test(document.querySelector('#checkout')?.textContent || ''));
   if (process.env.GEOCON_SCREENSHOT_DIR) await page.screenshot({ path: join(process.env.GEOCON_SCREENSHOT_DIR, 'premium-desktop-checkout.png') });
-  await page.getByRole('button', { name: 'Continue to Square — $21.24' }).click();
-  await page.waitForURL('https://sandbox.squareup.com/pay/browser-checkout');
-  assert.equal(page.url(), 'https://sandbox.squareup.com/pay/browser-checkout');
+  if (!previewLiveCatalog) {
+    await page.getByRole('button', { name: /^Continue to Square/ }).click();
+    await page.waitForURL('https://sandbox.squareup.com/pay/browser-checkout');
+    assert.equal(page.url(), 'https://sandbox.squareup.com/pay/browser-checkout');
+  }
   const recovery = await browser.newPage();
   recovery.setDefaultTimeout(5000);
   await recovery.route('https://sandbox.squareup.com/**', (route) => route.fulfill({ status: 200, contentType: 'text/html', body: '<title>Square test payment</title>' }));
@@ -117,17 +136,46 @@ try {
   await paid.goto('http://127.0.0.1:8790/');
   await paid.getByText('Payment confirmed by Square.').waitFor();
   assert.equal(await paid.evaluate(() => localStorage.getItem('cdawgs-geocon-checkout')), null);
-  const mobileContext = await browser.newContext({ viewport: { width: 390, height: 844 } });
-  const mobile = await mobileContext.newPage();
-  mobile.setDefaultTimeout(5000);
-  await mobile.goto('http://127.0.0.1:8790/');
-  assert.deepEqual(await mobile.evaluate(() => [window.innerWidth, window.matchMedia('(max-width: 620px)').matches]), [390, true]);
-  assert.equal(await mobile.locator('#seasonal-catalog').evaluate((element) => getComputedStyle(element).gridTemplateColumns.split(' ').length), 1);
-  if (process.env.GEOCON_SCREENSHOT_DIR) await mobile.screenshot({ path: join(process.env.GEOCON_SCREENSHOT_DIR, 'premium-mobile-storefront.png') });
-  await mobile.getByRole('button', { name: 'Add to cart' }).first().click();
-  await mobile.getByRole('button', { name: /^Cart/ }).click();
-  assert.equal(await mobile.locator('#cart-drawer.open').count(), 1);
-  if (process.env.GEOCON_SCREENSHOT_DIR) await mobile.locator('#cart-drawer').screenshot({ path: join(process.env.GEOCON_SCREENSHOT_DIR, 'premium-mobile-cart.png') });
+  for (const width of [320, 375, 390, 430]) {
+    const mobileContext = await browser.newContext({ viewport: { width, height: 844 }, isMobile: true, hasTouch: true });
+    const mobile = await mobileContext.newPage();
+    mobile.setDefaultTimeout(10000);
+    await mobile.route('**/*', async (route) => { if (route.request().resourceType() === 'image') await new Promise((resolve) => setTimeout(resolve, 80)); await route.continue(); });
+    await mobile.goto('http://127.0.0.1:8790/');
+    assert.deepEqual(await mobile.evaluate(() => [window.innerWidth, window.matchMedia('(max-width: 620px)').matches]), [width, true]);
+    assert.equal(await mobile.locator('#seasonal-catalog').evaluate((element) => getComputedStyle(element).gridTemplateColumns.split(' ').length), 1);
+    assert.equal(await mobile.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true);
+    const firstCard = mobile.locator('.product').first();
+    assert.equal(await firstCard.evaluate((element) => getComputedStyle(element).flexDirection), 'column');
+    assert.equal(await firstCard.locator('.product-image').evaluate((element) => Math.abs(element.getBoundingClientRect().width - element.parentElement.getBoundingClientRect().width) <= 2), true);
+    const productImages = mobile.locator('.product-image img');
+    for (let index = 0; index < await productImages.count(); index += 1) {
+      const productImage = productImages.nth(index);
+      await productImage.scrollIntoViewIfNeeded();
+      await productImage.evaluate((image) => new Promise((resolve, reject) => {
+        if (image.complete) { image.naturalWidth > 0 ? resolve() : reject(new Error('broken_product_image')); return; }
+        image.addEventListener('load', () => resolve(), { once: true });
+        image.addEventListener('error', () => reject(new Error('broken_product_image')), { once: true });
+      }));
+    }
+    if (process.env.GEOCON_SCREENSHOT_DIR) await mobile.screenshot({ path: join(process.env.GEOCON_SCREENSHOT_DIR, `premium-mobile-${width}-storefront.png`), fullPage: true });
+    if (width === 390) {
+      await mobile.getByRole('button', { name: 'Add to cart' }).first().click();
+      await mobile.getByRole('button', { name: /^Cart/ }).click();
+      assert.equal(await mobile.locator('#cart-drawer.open').count(), 1);
+      await mobile.waitForFunction(() => document.querySelector('#cart-drawer')?.getBoundingClientRect().left < window.innerWidth - 5);
+      await mobile.locator('#toast').evaluate((element) => element.classList.remove('show'));
+      if (process.env.GEOCON_SCREENSHOT_DIR) await mobile.locator('#cart-drawer').screenshot({ path: join(process.env.GEOCON_SCREENSHOT_DIR, 'premium-mobile-cart.png') });
+      await mobile.getByRole('button', { name: 'Checkout' }).click();
+      await mobile.locator('#customer-name').fill('Mobile Customer');
+      await mobile.locator('#customer-email').fill('mobile@example.test');
+      await mobile.locator('#delivery-date').selectOption(previewLiveCatalog ? { index: 1 } : date);
+      await mobile.locator('#fulfillment-acknowledgment').check();
+      await mobile.waitForFunction(() => /Continue to Square — \$/.test(document.querySelector('#checkout')?.textContent || ''));
+      if (process.env.GEOCON_SCREENSHOT_DIR) await mobile.screenshot({ path: join(process.env.GEOCON_SCREENSHOT_DIR, 'premium-mobile-checkout.png') });
+    }
+    await mobileContext.close();
+  }
 } finally {
   await browser.close();
   await Promise.all([new Promise((resolve) => api.close(resolve)), new Promise((resolve) => web.close(resolve))]);

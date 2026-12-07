@@ -30,6 +30,7 @@ const checkoutStart = $('#checkout-start');
 const checkoutButton = $('#checkout');
 const resumePayment = $('#resume-payment');
 const toast = $('#toast');
+const IMAGE_PLACEHOLDER = 'data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 800 600%22 role=%22img%22 aria-label=%22Product photograph temporarily unavailable%22%3E%3Crect width=%22800%22 height=%22600%22 fill=%22%23e7f0ed%22/%3E%3Cpath d=%22M310 340c32-110 148-150 220-75 45 47 26 133-44 154-85 26-199-1-176-79Z%22 fill=%22%23d85c4a%22 opacity=%22.22%22/%3E%3Ctext x=%22400%22 y=%22350%22 text-anchor=%22middle%22 font-family=%22system-ui,sans-serif%22 font-size=%2227%22 fill=%22%23155d6f%22%3EPhoto loading shortly%3C/text%3E%3C/svg%3E';
 
 function announce(message) {
   toast.textContent = message;
@@ -40,6 +41,16 @@ function announce(message) {
 function apiFetch(path, options = {}) { return fetch(`${API_ORIGIN}${path}`, { ...options, headers: { ...(options.headers || {}) } }); }
 async function jsonResponse(response) { try { return { ok: response.ok, body: await response.json() }; } catch { return { ok: response.ok, body: {} }; } }
 function safeImage(url) { try { const parsed = new URL(url, window.location.origin); return parsed.protocol === 'https:' || parsed.origin === window.location.origin ? parsed.href : ''; } catch { return ''; } }
+function loadProductImage(image, url, name, priority = false) {
+  const source = safeImage(url); let retried = false;
+  image.loading = priority ? 'eager' : 'lazy'; image.decoding = 'async';
+  if ('fetchPriority' in image) image.fetchPriority = priority ? 'high' : 'low';
+  image.addEventListener('error', () => {
+    if (source && !retried) { retried = true; image.removeAttribute('src'); window.setTimeout(() => { image.src = source; }, 180); return; }
+    image.src = IMAGE_PLACEHOLDER; image.alt = `${name} photograph temporarily unavailable`; image.classList.add('image-unavailable');
+  });
+  image.src = source || IMAGE_PLACEHOLDER;
+}
 function displayPrice(item) {
   const retail = Number(item.priceCents) || 0;
   const publicPromotion = (item.publicPromotions || []).filter((promotion) => Number(promotion.minimumQuantity || 1) <= 1 && Number(promotion.minimumOrderCents || 0) <= retail).sort((left, right) => Number(right.discountBps || 0) - Number(left.discountBps || 0))[0];
@@ -86,15 +97,15 @@ function quantityControl(quantity, onChange, label) {
   less.addEventListener('click', () => onChange(Math.max(1, quantity - 1))); more.addEventListener('click', () => onChange(Math.min(50, quantity + 1))); control.append(less, output, more); return control;
 }
 function cartLine(item) {
-  const line = document.createElement('li'); line.className = 'cart-line'; const image = document.createElement('img'); image.alt = ''; image.src = safeImage(item.imageUrl);
+  const line = document.createElement('li'); line.className = 'cart-line'; const image = document.createElement('img'); image.alt = ''; loadProductImage(image, item.imageUrl, item.name);
   const body = document.createElement('div'); const title = document.createElement('h3'); title.textContent = item.name; const variation = document.createElement('p'); variation.textContent = item.variationName; const price = document.createElement('p'); price.className = 'line-price'; price.textContent = currency.format(lineTotal(item) / 100);
   body.append(title, variation, price, quantityControl(item.quantity, (quantity) => { cart.set(item.variationId, { ...item, quantity }); pendingCheckout = undefined; updateCart(); queueQuote(); }, item.name));
   const remove = document.createElement('button'); remove.className = 'remove-line'; remove.type = 'button'; remove.textContent = 'Remove'; remove.addEventListener('click', () => { cart.delete(item.variationId); pendingCheckout = undefined; updateCart(); queueQuote(); });
   line.append(image, body, remove); return line;
 }
-function productCard(group) {
+function productCard(group, priority = false) {
   const selectedId = choices.get(group.id) || group.variations[0].variationId; const selected = group.variations.find((item) => item.variationId === selectedId) || group.variations[0]; const quantity = quantities.get(group.id) || 1; const pricing = displayPrice(selected);
-  const card = document.createElement('article'); card.className = 'product'; const imageArea = document.createElement('div'); imageArea.className = 'product-image'; const image = document.createElement('img'); image.src = safeImage(selected.imageUrl || group.imageUrl); image.alt = group.name; imageArea.append(image);
+  const card = document.createElement('article'); card.className = 'product'; const imageArea = document.createElement('div'); imageArea.className = 'product-image'; const image = document.createElement('img'); image.alt = group.name; loadProductImage(image, selected.imageUrl || group.imageUrl, group.name, priority); imageArea.append(image);
   if (group.seasonal) { const chip = document.createElement('span'); chip.className = 'seasonal-chip'; chip.textContent = 'Holiday selection'; imageArea.append(chip); }
   const body = document.createElement('div'); body.className = 'product-body'; const title = document.createElement('h3'); title.textContent = displayProductName(group.name); const description = document.createElement('p'); description.className = 'product-description'; description.textContent = shortDescription(group.description);
   const options = document.createElement('div'); options.className = 'pack-options'; options.setAttribute('aria-label', `${group.name} pack options`);
@@ -107,7 +118,7 @@ function productCard(group) {
 }
 function renderGroups() {
   const seasonal = groups.filter((group) => group.seasonal); const everyday = groups.filter((group) => !group.seasonal);
-  seasonalCatalog.replaceChildren(...seasonal.map(productCard)); catalog.replaceChildren(...(everyday.length ? everyday.map(productCard) : [emptyCatalog('No everyday selections are available right now. Please check back soon.')])); $('#holiday').hidden = !seasonal.length;
+  seasonalCatalog.replaceChildren(...seasonal.map((group, index) => productCard(group, index === 0))); catalog.replaceChildren(...(everyday.length ? everyday.map((group) => productCard(group)) : [emptyCatalog('No everyday selections are available right now. Please check back soon.')])); $('#holiday').hidden = !seasonal.length;
 }
 function emptyCatalog(message) { const empty = document.createElement('div'); empty.className = 'catalog-empty'; empty.textContent = message; return empty; }
 function renderUnavailable() { catalogReady = false; updateCart(); status.textContent = 'We could not verify the approved Square catalog. Please retry in a moment.'; catalog.replaceChildren(emptyCatalog('The menu is temporarily unavailable. Refresh to retry; no account or access code is needed.')); seasonalCatalog.replaceChildren(); $('#holiday').hidden = true; }

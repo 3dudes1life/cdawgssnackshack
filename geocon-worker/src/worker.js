@@ -24,8 +24,7 @@ async function squareReferenceId(key) {
   const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(key));
   return `GEOCON:${[...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, '0')).join('').slice(0, 32)}`;
 }
-async function catalog(env) {
-  const square = new SquareClient(env);
+async function catalog(env, square = new SquareClient(env)) {
   const [all, promotionObjects] = env.ORDER_MODE === 'fixture' ? [fixtureCatalog, []] : await Promise.all([square.catalog(), square.promotionObjects()]);
   const promoted = decorateCatalogWithPromotions(all, publicPromotionPolicy(promotionObjects));
   return promoted.map((item) => {
@@ -33,6 +32,23 @@ async function catalog(env) {
     try { cookieCount = cookieCountFor(item); } catch { cookieCount = undefined; }
     return { ...item, cookieCount, eligible: env.ORDER_MODE === 'sandbox' ? true : item.eligible, available: item.available && cookieCount !== undefined && !item.ambiguousPromotion, seasonal: eligibility.featuredCollection.variationIds.includes(item.variationId) };
   });
+}
+function imageMetadataRequest(imageId) { return new Request(`https://geocon-image-metadata.internal/v1/${encodeURIComponent(imageId)}`); }
+async function rememberImageUrls(urls) {
+  await Promise.all([...urls].map(async ([imageId, imageUrl]) => {
+    await caches.default.put(imageMetadataRequest(imageId), new Response(imageUrl, { headers: { 'cache-control': 'public, max-age=120', 'content-type': 'text/plain; charset=utf-8' } }));
+  }));
+}
+async function authorizedImageUrls(square, inventory) {
+  const imageIds = [...new Set(inventory.filter((item) => item.eligible && item.available && item.imageId).map((item) => item.imageId))];
+  if (!imageIds.length) return new Map();
+  const urls = await square.images(imageIds);
+  await rememberImageUrls(urls);
+  return urls;
+}
+async function cachedImageUrl(imageId) {
+  const response = await caches.default.match(imageMetadataRequest(imageId));
+  return response?.ok ? response.text() : undefined;
 }
 function taxForQuote() { return { mode: taxPolicy.active && taxPolicy.geoconTreatment === 'taxable' ? 'taxable' : 'exempt', rateBps: taxPolicy.taxableTestRateBps, approved: taxPolicy.active && taxPolicy.status === 'owner-approved-exempt-packaged-takeout' }; }
 function approvedTax() { return taxPolicy.active && taxPolicy.geoconTreatment === 'taxable' ? taxPolicy : undefined; }
@@ -88,8 +104,11 @@ export default {
       }
       if (url.pathname.startsWith('/geocon/api/')) await requireSession(request, env);
       if (request.method === 'GET' && url.pathname === '/geocon/api/catalog') {
-        const items = (await catalog(env)).filter((item) => item.eligible && item.available).map((item) => ({ ...item, imageUrl: item.imageId ? `https://api.cdawgssnackshack.com/geocon/api/image/${item.imageId}` : null }));
-        return json(200, { items, fulfillment: fulfillmentFor(partner), pricing: { partnerDiscountBps: Number(partner.discountBps || 1500), partnerLabel: `${partner.businessName} Exclusive` } }, { ...headers, 'cache-control': 'private, max-age=60' });
+        const square = new SquareClient(env);
+        const inventory = await catalog(env, square);
+        const imageUrls = await authorizedImageUrls(square, inventory);
+        const items = inventory.filter((item) => item.eligible && item.available).map((item) => ({ ...item, imageUrl: imageUrls.get(item.imageId) || null }));
+        return json(200, { items, fulfillment: fulfillmentFor(partner), pricing: { partnerDiscountBps: Number(partner.discountBps || 1500), partnerLabel: `${partner.businessName} Exclusive` } }, { ...headers, 'cache-control': 'private, max-age=120, stale-while-revalidate=60' });
       }
       if (request.method === 'POST' && url.pathname === '/geocon/api/quote') {
         if (!await env.IDEMPOTENCY.getByName(`quote:${clientAddress(request)}`).attemptPublic(Date.now(), 60000, 30)) return json(429, { error: 'quote_rate_limited' }, headers);
@@ -155,11 +174,15 @@ export default {
       }
       if (request.method === 'GET' && /^\/geocon\/api\/image\/[A-Z0-9]+$/.test(url.pathname)) {
         const imageId = url.pathname.split('/').pop();
-        if (!(await catalog(env)).some((item) => item.eligible && item.available && item.imageId === imageId)) return json(404, { error: 'catalog_image_not_found' }, headers);
-        const image = await new SquareClient(env).image(imageId);
-        const object = image.object;
-        if (object?.type !== 'IMAGE' || object.is_deleted || !/^https:\/\//.test(object.image_data?.url || '')) return json(404, { error: 'catalog_image_not_found' }, headers);
-        return Response.redirect(object.image_data.url, 302);
+        let imageUrl = await cachedImageUrl(imageId);
+        if (!imageUrl) {
+          const square = new SquareClient(env);
+          const inventory = await catalog(env, square);
+          if (!inventory.some((item) => item.eligible && item.available && item.imageId === imageId)) return json(404, { error: 'catalog_image_not_found' }, headers);
+          imageUrl = (await authorizedImageUrls(square, inventory)).get(imageId);
+        }
+        if (!imageUrl) return json(404, { error: 'catalog_image_not_found' }, headers);
+        return Response.redirect(imageUrl, 302);
       }
       return json(404, { error: 'not_found' }, headers);
     } catch (error) {

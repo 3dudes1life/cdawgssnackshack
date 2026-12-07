@@ -36,6 +36,17 @@ export class SquareClient {
   async taxes() { return this.request('/v2/catalog/list?types=TAX'); }
   async inventory(variationIds) { return this.request('/v2/inventory/batch-retrieve-counts', 'POST', { catalog_object_ids: variationIds, location_ids: [this.env.SQUARE_LOCATION_ID] }); }
   async image(imageId) { return this.request(`/v2/catalog/object/${encodeURIComponent(imageId)}`); }
+  async images(imageIds) {
+    const uniqueIds = [...new Set(imageIds.filter((imageId) => typeof imageId === 'string' && imageId.length > 0))];
+    const objects = [];
+    for (let offset = 0; offset < uniqueIds.length; offset += 1000) {
+      const response = await this.request('/v2/catalog/batch-retrieve', 'POST', { object_ids: uniqueIds.slice(offset, offset + 1000), include_related_objects: false });
+      objects.push(...(response.objects || []));
+    }
+    return new Map(objects
+      .filter((object) => object?.type === 'IMAGE' && !object.is_deleted && typeof object.image_data?.url === 'string' && /^https:\/\//.test(object.image_data.url))
+      .map((object) => [object.id, object.image_data.url]));
+  }
   async findOrCreateCustomer({ name, email, idempotencyKey }) {
     const found = await this.request('/v2/customers/search', 'POST', { query: { filter: { email_address: { exact: email } } }, limit: 1 });
     if (found.customers?.[0]) return found.customers[0];

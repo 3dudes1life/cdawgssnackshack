@@ -23,8 +23,9 @@ const previewLiveCatalog = process.env.GEOCON_PREVIEW_LIVE_CATALOG === '1'
     const catalog = await response.json();
     const imageUrls = [...new Set(catalog.items.map((item) => item.imageUrl).filter(Boolean))];
     const resolved = new Map();
+    for (const imageUrl of imageUrls) if (!imageUrl.includes('/geocon/api/image/')) resolved.set(imageUrl, imageUrl);
     for (let offset = 0; offset < imageUrls.length; offset += 2) {
-      await Promise.all(imageUrls.slice(offset, offset + 2).map(async (imageUrl) => {
+      await Promise.all(imageUrls.slice(offset, offset + 2).filter((imageUrl) => !resolved.has(imageUrl)).map(async (imageUrl) => {
         try {
           const image = await fetch(imageUrl, { headers: { Origin: 'https://cdawgssnackshack.com' }, redirect: 'manual', signal: AbortSignal.timeout(15000) });
           const location = image.headers.get('location');

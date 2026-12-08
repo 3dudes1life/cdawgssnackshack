@@ -44,6 +44,24 @@ describe('Worker runtime routes', () => {
     for (let attempt = 0; attempt < 30; attempt += 1) expect(await limiter.attemptPublic(1000, 60000, 30)).toBe(true);
     expect(await limiter.attemptPublic(1000, 60000, 30)).toBe(false);
   });
+  it('fails closed for catalog items with enabled customization until their modifiers are supported', async () => {
+    const original = { ORDER_MODE: env.ORDER_MODE, SQUARE_ACCESS_TOKEN: env.SQUARE_ACCESS_TOKEN, SQUARE_API_VERSION: env.SQUARE_API_VERSION, SQUARE_PUBLIC_RETAIL_CHANNEL_ID: env.SQUARE_PUBLIC_RETAIL_CHANNEL_ID };
+    Object.assign(env, { ORDER_MODE: 'production-enabled', SQUARE_ACCESS_TOKEN: 'test-only-token', SQUARE_API_VERSION: '2026-11-18', SQUARE_PUBLIC_RETAIL_CHANNEL_ID: 'CHANNEL' });
+    const variation = { id: 'CUSTOM-BOX', item_variation_data: { name: 'Regular', channels: ['CHANNEL'], sellable: true, pricing_type: 'FIXED_PRICING', price_money: { amount: 2400 } } };
+    const item = { id: 'CUSTOM-ITEM', item_data: { name: 'Build Your Own Cookie Box – 12 Pack', ecom_visibility: 'VISIBLE', channels: ['CHANNEL'], modifier_list_info: [{ modifier_list_id: 'REQUIRED-FLAVORS', enabled: true }], variations: [variation] } };
+    vi.stubGlobal('fetch', async (url) => {
+      const path = new URL(url).pathname;
+      if (path.endsWith('/search-catalog-items')) return Response.json({ items: [item] });
+      if (path.endsWith('/catalog/list')) return Response.json({ objects: [] });
+      if (path.endsWith('/catalog/batch-retrieve')) return Response.json({ objects: [] });
+      throw new Error(`unmocked ${path}`);
+    });
+    try {
+      const catalog = await request('/geocon/api/catalog'); expect(catalog.status).toBe(200); const catalogBody = await catalog.json(); expect(catalogBody.items).toEqual([]);
+      const quote = await request('/geocon/api/quote', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ items: [{ variationId: 'CUSTOM-BOX', quantity: 1 }], customer: { name: 'Test', email: 'test@example.test' }, deliveryDate: catalogBody.fulfillment.availableDates[0], deliveryLocation: 'GEOCON_MIRA_MESA', fulfillmentAcknowledged: true }) });
+      expect(quote.status).toBe(400); expect((await quote.json()).error).toBe('unavailable_product');
+    } finally { Object.assign(env, original); }
+  });
   it('executes a production-enabled checkout once against mocked Square totals', async () => {
     const original = { ORDER_MODE: env.ORDER_MODE, SQUARE_ACCESS_TOKEN: env.SQUARE_ACCESS_TOKEN, SQUARE_API_VERSION: env.SQUARE_API_VERSION, SQUARE_LOCATION_ID: env.SQUARE_LOCATION_ID, SQUARE_PUBLIC_RETAIL_CHANNEL_ID: env.SQUARE_PUBLIC_RETAIL_CHANNEL_ID };
     Object.assign(env, { ORDER_MODE: 'production-enabled', SQUARE_ACCESS_TOKEN: 'test-only-token', SQUARE_API_VERSION: '2026-11-18', SQUARE_LOCATION_ID: 'LTEST', SQUARE_PUBLIC_RETAIL_CHANNEL_ID: 'CHANNEL' });

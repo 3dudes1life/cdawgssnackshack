@@ -30,7 +30,7 @@ async function catalog(env, square = new SquareClient(env)) {
   return promoted.map((item) => {
     let cookieCount;
     try { cookieCount = cookieCountFor(item); } catch { cookieCount = undefined; }
-    return { ...item, cookieCount, eligible: env.ORDER_MODE === 'sandbox' ? true : item.eligible, available: item.available && cookieCount !== undefined && !item.ambiguousPromotion, seasonal: eligibility.featuredCollection.variationIds.includes(item.variationId) };
+    return { ...item, cookieCount, eligible: env.ORDER_MODE === 'sandbox' ? true : item.eligible, available: item.available && cookieCount !== undefined && !item.ambiguousPromotion && !item.requiresCustomization, customizationBlocked: Boolean(item.requiresCustomization), seasonal: eligibility.featuredCollection.variationIds.includes(item.variationId) };
   });
 }
 function imageMetadataRequest(imageId) { return new Request(`https://geocon-image-metadata.internal/v1/${encodeURIComponent(imageId)}`); }

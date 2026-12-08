@@ -22,7 +22,10 @@ export class SquareClient {
       items.push(...(page.items || [])); cursor = page.cursor;
     } while (cursor);
     const channel = this.env.SQUARE_PUBLIC_RETAIL_CHANNEL_ID;
-    return items.flatMap((item) => (item.item_data?.variations || []).map((variation) => ({ variationId: variation.id, itemId: item.id, name: item.item_data.name, variationName: variation.item_variation_data?.name || 'Standard', description: item.item_data.description || '', priceCents: variation.item_variation_data?.price_money?.amount, eligible: isPublicRetailVariation(item, variation, channel), available: isPublicRetailVariation(item, variation, channel), imageId: item.item_data.image_ids?.[0] || null, categories: item.item_data.categories || [], modifiers: item.item_data.modifier_list_info || [] })));
+    return items.flatMap((item) => (item.item_data?.variations || []).map((variation) => {
+      const modifiers = item.item_data.modifier_list_info || [];
+      return { variationId: variation.id, itemId: item.id, name: item.item_data.name, variationName: variation.item_variation_data?.name || 'Standard', description: item.item_data.description || '', priceCents: variation.item_variation_data?.price_money?.amount, eligible: isPublicRetailVariation(item, variation, channel), available: isPublicRetailVariation(item, variation, channel), imageId: item.item_data.image_ids?.[0] || null, categories: item.item_data.categories || [], modifiers, requiresCustomization: modifiers.some((modifier) => modifier.enabled) };
+    }));
   }
   async promotionObjects() {
     const objects = []; let cursor;

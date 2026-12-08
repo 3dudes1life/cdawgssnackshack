@@ -12,6 +12,15 @@ test('rejects unavailable or malformed lines', () => {
   assert.throws(() => quote([{ variationId: 'fixture-red-velvet-12', quantity: 0 }], fixtureCatalog), /invalid_line/);
   assert.throws(() => quote([{ variationId: 'fixture-red-velvet-12', quantity: 25 }], fixtureCatalog, 1500, 24), /variation_quantity_exceeded/);
 });
+test('requires and preserves authorized cookie-box modifier selections', async () => {
+  const custom = { variationId: 'custom-12', name: 'Build Your Own Cookie Box – 12 Pack', variationName: 'Regular', priceCents: 2400, eligible: true, available: true, customization: { lists: [{ modifierListId: 'flavors', name: 'Choose Your 12 Cookies', min: 12, max: 12, allowQuantities: true, options: [{ modifierId: 'chocolate', name: 'Chocolate Chip Cookie', priceCents: 0 }, { modifierId: 'red', name: 'Red Velvet Cookie', priceCents: 0 }] }] } };
+  assert.throws(() => quote([{ variationId: 'custom-12', quantity: 1 }], [custom]), /modifier_selection_required/);
+  assert.throws(() => quote([{ variationId: 'custom-12', quantity: 1, modifiers: [{ modifierId: 'chocolate', quantity: 11 }] }], [custom]), /modifier_selection_count_invalid/);
+  const result = quote([{ variationId: 'custom-12', quantity: 1, modifiers: [{ modifierId: 'chocolate', quantity: 8 }, { modifierId: 'red', quantity: 4 }] }], [custom]);
+  assert.deepEqual(result.lines[0].modifiers.map(({ modifierId, quantity }) => ({ modifierId, quantity })), [{ modifierId: 'chocolate', quantity: 8 }, { modifierId: 'red', quantity: 4 }]);
+  const input = { deliveryDate: '2030-01-01', deliveryLocation: 'GEOCON_MIRA_MESA' };
+  assert.notEqual(await quoteConfirmation(input, result), await quoteConfirmation(input, quote([{ variationId: 'custom-12', quantity: 1, modifiers: [{ modifierId: 'chocolate', quantity: 7 }, { modifierId: 'red', quantity: 5 }] }], [custom])));
+});
 test('minimizes and validates customer data', () => {
   assert.deepEqual(validateOrderInput({ items: [], customer: { name: ' Caleb ', email: 'CALEB@example.com' }, notes: 'x' }).customer, { name: 'Caleb', email: 'caleb@example.com' });
   assert.throws(() => validateOrderInput({ customer: { name: '', email: 'bad' }, items: [] }), /invalid_customer/);

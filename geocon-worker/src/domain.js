@@ -18,21 +18,53 @@ export function cookieCountFor(product) {
   throw new Error('unverified_cookie_quantity');
 }
 
+function selectedModifiers(product, supplied) {
+  const customization = product.customization;
+  if (!customization) {
+    if (supplied !== undefined && (!Array.isArray(supplied) || supplied.length)) throw new Error('unexpected_modifiers');
+    return [];
+  }
+  if (!Array.isArray(supplied)) throw new Error('modifier_selection_required');
+  const byId = new Map();
+  for (const value of supplied) {
+    if (!value || typeof value.modifierId !== 'string' || !Number.isInteger(value.quantity) || value.quantity < 1 || value.quantity > 96) throw new Error('invalid_modifier_selection');
+    byId.set(value.modifierId, (byId.get(value.modifierId) || 0) + value.quantity);
+  }
+  const selections = [];
+  for (const list of customization.lists) {
+    const options = new Map(list.options.map((option) => [option.modifierId, option]));
+    const listSelections = [...byId].filter(([modifierId]) => options.has(modifierId));
+    const units = listSelections.reduce((total, [, quantity]) => total + quantity, 0);
+    if (listSelections.some(([, quantity]) => !list.allowQuantities && quantity !== 1)) throw new Error('modifier_quantities_not_allowed');
+    if (units < list.min || units > list.max) throw new Error('modifier_selection_count_invalid');
+    for (const [modifierId, quantity] of listSelections) { const option = options.get(modifierId); selections.push({ modifierId, quantity, name: option.name, priceCents: option.priceCents, modifierListId: list.modifierListId }); byId.delete(modifierId); }
+  }
+  if (byId.size) throw new Error('unknown_modifier');
+  return selections.sort((left, right) => left.modifierId.localeCompare(right.modifierId));
+}
+
 export function quote(items, catalog, partnerDiscountBps = DISCOUNT_BPS, maxQuantityPerVariation = 50, maxCookiesPerOrder = Infinity, taxPolicy = {}, publicPromotionFor = () => undefined) {
   if (!Array.isArray(items) || items.length < 1 || items.length > 40) throw new Error('invalid_items');
   const quantities = new Map();
-  for (const { variationId, quantity } of items) {
+  for (const { variationId, quantity, modifiers } of items) {
     if (typeof variationId !== 'string' || !Number.isInteger(quantity) || quantity < 1) throw new Error('invalid_line');
-    quantities.set(variationId, (quantities.get(variationId) || 0) + quantity);
+    const product = catalog.find((entry) => entry.variationId === variationId && entry.eligible && entry.available);
+    if (!product) throw new Error('unavailable_product');
+    if (product.customization && quantity !== 1) throw new Error('customized_box_quantity_must_be_one');
+    const selections = selectedModifiers(product, modifiers);
+    const key = canonicalJson({ variationId, modifiers: selections.map(({ modifierId, quantity: modifierQuantity }) => ({ modifierId, quantity: modifierQuantity })) });
+    const current = quantities.get(key) || { variationId, quantity: 0, modifiers: selections };
+    current.quantity += quantity; quantities.set(key, current);
   }
-  const prepared = [...quantities].map(([variationId, quantity]) => {
+  const prepared = [...quantities.values()].map(({ variationId, quantity, modifiers }) => {
     if (quantity > maxQuantityPerVariation) throw new Error('variation_quantity_exceeded');
     const product = catalog.find((entry) => entry.variationId === variationId && entry.eligible && entry.available);
     if (!product) throw new Error('unavailable_product');
     const baseCents = cents(product.priceCents) * quantity;
-    return { variationId, name: product.name, quantity, product, cookieCount: cookieCountFor(product) * quantity, baseCents };
+    const modifierCents = modifiers.reduce((total, modifier) => total + modifier.priceCents * modifier.quantity, 0) * quantity;
+    return { variationId, name: product.name, quantity, modifiers, product, cookieCount: cookieCountFor(product) * quantity, baseCents, modifierCents };
   });
-  const retailCents = prepared.reduce((sum, line) => sum + line.baseCents, 0);
+  const retailCents = prepared.reduce((sum, line) => sum + line.baseCents + line.modifierCents, 0);
   const lines = prepared.map(({ product, ...line }) => {
     const publicPromotion = publicPromotionFor(product, line.quantity, retailCents);
     const selected = publicPromotion && publicPromotion.discountBps > partnerDiscountBps ? { discountBps: publicPromotion.discountBps, label: publicPromotion.label, source: 'public_promotion', promotionId: publicPromotion.id, promotionName: publicPromotion.name } : { discountBps: partnerDiscountBps, label: 'GEOCON Exclusive', source: 'partner' };
@@ -61,7 +93,7 @@ async function sha256(value) {
 }
 
 export async function quoteConfirmation(input, value) {
-  return sha256({ version: 2, items: value.lines.map(({ variationId, quantity, baseCents, discountCents, cookieCount, discountBps, label, source, promotionId }) => ({ variationId, quantity, baseCents, discountCents, cookieCount, discountBps, label, source, promotionId })).sort((a, b) => a.variationId.localeCompare(b.variationId)), retailCents: value.retailCents, discountCents: value.discountCents, subtotalCents: value.subtotalCents, taxCents: value.taxCents, totalCents: value.totalCents, shippingCents: value.shippingCents, taxStatus: value.taxStatus, deliveryDate: input.deliveryDate, deliveryLocation: input.deliveryLocation });
+  return sha256({ version: 3, items: value.lines.map(({ variationId, quantity, modifiers, baseCents, modifierCents, discountCents, cookieCount, discountBps, label, source, promotionId }) => ({ variationId, quantity, modifiers: modifiers.map(({ modifierId, quantity: modifierQuantity }) => ({ modifierId, quantity: modifierQuantity })), baseCents, modifierCents, discountCents, cookieCount, discountBps, label, source, promotionId })).sort((a, b) => canonicalJson(a).localeCompare(canonicalJson(b))), retailCents: value.retailCents, discountCents: value.discountCents, subtotalCents: value.subtotalCents, taxCents: value.taxCents, totalCents: value.totalCents, shippingCents: value.shippingCents, taxStatus: value.taxStatus, deliveryDate: input.deliveryDate, deliveryLocation: input.deliveryLocation });
 }
 
 export async function orderFingerprint(order) {

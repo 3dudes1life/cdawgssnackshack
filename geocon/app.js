@@ -6,6 +6,7 @@ const DRAFT_KEY = 'cdawgs-geocon-checkout-draft';
 const cart = new Map();
 const choices = new Map();
 const quantities = new Map();
+const customizations = new Map();
 let catalogItems = [];
 let groups = [];
 let catalogReady = false;
@@ -70,10 +71,12 @@ function groupCatalog(items) {
 }
 function shortDescription(description) { const clean = String(description || '').replace(/\s+/g, ' ').trim(); if (!clean) return 'Freshly made for your GEOCON office cookie day.'; const first = clean.split(/(?<=[.!?])\s/)[0]; return first.length > 118 ? `${first.slice(0, 115)}…` : first; }
 function displayProductName(name) { return String(name || '').replace(/^Christmas Cookie Box\s*\|\s*12 or 24 (?:Assorted )?Cookies\s*\|\s{0,}/i, 'Christmas Cookie Box · '); }
-function savedCart() { try { return new Map(JSON.parse(localStorage.getItem(CART_KEY) || '[]').map((line) => [line.variationId, line.quantity])); } catch { return new Map(); } }
-function saveCart() { localStorage.setItem(CART_KEY, JSON.stringify([...cart.values()].map(({ variationId, quantity }) => ({ variationId, quantity })))); }
+function modifierKey(modifiers = []) { return modifiers.map((modifier) => `${modifier.modifierId}:${modifier.quantity}`).sort().join(','); }
+function lineKey(item, unique = false) { return `${item.variationId}|${modifierKey(item.modifiers)}${unique ? `|${crypto.randomUUID()}` : ''}`; }
+function savedCart() { try { return JSON.parse(localStorage.getItem(CART_KEY) || '[]'); } catch { return []; } }
+function saveCart() { localStorage.setItem(CART_KEY, JSON.stringify([...cart.values()].map(({ lineKey: key, variationId, quantity, modifiers }) => ({ lineKey: key, variationId, quantity, modifiers: modifiers || [] })))); }
 function lineTotal(item) { return item.priceCents * item.quantity; }
-function lineSummary(item) { return `${item.quantity} × ${item.name} · ${item.variationName}`; }
+function lineSummary(item) { const selections = item.modifiers?.length ? ` · ${item.modifiers.map((modifier) => `${modifier.quantity} ${modifier.name}`).join(', ')}` : ''; return `${item.quantity} × ${item.name} · ${item.variationName}${selections}`; }
 function setQuoteTotals(quote) {
   const labels = [...new Set((quote.appliedDiscounts || []).map((discount) => discount.label).filter(Boolean))]; const label = labels.length === 1 ? labels[0] : 'Best available price';
   $('#retail-total').textContent = currency.format(quote.retailCents / 100); $('#savings-label').textContent = label; $('#savings-total').textContent = `−${currency.format(quote.discountCents / 100)}`; $('#tax-total').textContent = currency.format(quote.taxCents / 100); $('#order-total').textContent = currency.format(quote.totalCents / 100);
@@ -99,8 +102,9 @@ function quantityControl(quantity, onChange, label) {
 function cartLine(item) {
   const line = document.createElement('li'); line.className = 'cart-line'; const image = document.createElement('img'); image.alt = ''; loadProductImage(image, item.imageUrl, item.name);
   const body = document.createElement('div'); const title = document.createElement('h3'); title.textContent = item.name; const variation = document.createElement('p'); variation.textContent = item.variationName; const price = document.createElement('p'); price.className = 'line-price'; price.textContent = currency.format(lineTotal(item) / 100);
-  body.append(title, variation, price, quantityControl(item.quantity, (quantity) => { cart.set(item.variationId, { ...item, quantity }); pendingCheckout = undefined; updateCart(); queueQuote(); }, item.name));
-  const remove = document.createElement('button'); remove.className = 'remove-line'; remove.type = 'button'; remove.textContent = 'Remove'; remove.addEventListener('click', () => { cart.delete(item.variationId); pendingCheckout = undefined; updateCart(); queueQuote(); });
+  const selections = item.modifiers?.length ? document.createElement('p') : undefined; if (selections) selections.textContent = item.modifiers.map((modifier) => `${modifier.quantity} × ${modifier.name}`).join(', ');
+  if (selections) body.append(selections); if (!item.customization) body.append(quantityControl(item.quantity, (quantity) => { cart.set(item.lineKey, { ...item, quantity }); pendingCheckout = undefined; updateCart(); queueQuote(); }, item.name));
+  const remove = document.createElement('button'); remove.className = 'remove-line'; remove.type = 'button'; remove.textContent = item.customization ? 'Edit or remove' : 'Remove'; remove.addEventListener('click', () => { cart.delete(item.lineKey); pendingCheckout = undefined; updateCart(); queueQuote(); });
   line.append(image, body, remove); return line;
 }
 function productCard(group, priority = false) {
@@ -111,8 +115,12 @@ function productCard(group, priority = false) {
   const options = document.createElement('div'); options.className = 'pack-options'; options.setAttribute('aria-label', `${group.name} pack options`);
   for (const variation of group.variations) { const option = document.createElement('button'); option.type = 'button'; option.className = 'pack-option'; option.textContent = variation.variationName; option.setAttribute('aria-pressed', String(variation.variationId === selected.variationId)); option.addEventListener('click', () => { choices.set(group.id, variation.variationId); renderGroups(); }); options.append(option); }
   const price = document.createElement('div'); price.className = 'price-row'; const current = document.createElement('span'); current.className = 'current-price'; current.textContent = currency.format(pricing.total / 100); const retail = document.createElement('span'); retail.className = 'retail-price'; retail.textContent = currency.format(pricing.retail / 100); const savings = document.createElement('span'); savings.className = 'savings-copy'; savings.textContent = `${pricing.label} · Save ${currency.format(pricing.discount / 100)}`; price.append(current, retail, savings);
-  const actions = document.createElement('div'); actions.className = 'product-actions'; actions.append(quantityControl(quantity, (next) => { quantities.set(group.id, next); renderGroups(); }, `${group.name} quantity`));
-  const add = document.createElement('button'); add.type = 'button'; add.className = 'button button-primary'; add.textContent = 'Add to cart'; add.addEventListener('click', () => { const existing = cart.get(selected.variationId) || { ...selected, quantity: 0 }; cart.set(selected.variationId, { ...existing, quantity: Math.min(50, existing.quantity + quantity) }); pendingCheckout = undefined; updateCart(); queueQuote(); announce(`${group.name} added to your cart.`); }); actions.append(add);
+  const actions = document.createElement('div'); actions.className = 'product-actions';
+  if (selected.customization) {
+    const selectedModifiers = customizations.get(group.id) || new Map(); const builder = document.createElement('div'); builder.className = 'cookie-builder';
+    for (const list of selected.customization.lists) { const heading = document.createElement('p'); heading.className = 'builder-heading'; const chosen = [...selectedModifiers.values()].filter((modifier) => modifier.modifierListId === list.modifierListId).reduce((sum, modifier) => sum + modifier.quantity, 0); heading.textContent = `${list.name}: ${chosen}/${list.max} selected`; builder.append(heading); const optionsList = document.createElement('div'); optionsList.className = 'builder-options'; for (const option of list.options) { const current = selectedModifiers.get(option.modifierId)?.quantity || 0; const row = document.createElement('div'); row.className = 'builder-option'; const label = document.createElement('span'); label.textContent = option.name; const less = document.createElement('button'); less.type = 'button'; less.textContent = '−'; less.disabled = !current; const count = document.createElement('output'); count.textContent = String(current); const more = document.createElement('button'); more.type = 'button'; more.textContent = '+'; more.disabled = chosen >= list.max; const set = (nextQuantity) => { const next = new Map(selectedModifiers); if (nextQuantity < 1) next.delete(option.modifierId); else next.set(option.modifierId, { ...option, quantity: nextQuantity, modifierListId: list.modifierListId }); customizations.set(group.id, next); renderGroups(); }; less.addEventListener('click', () => set(current - 1)); more.addEventListener('click', () => set(current + 1)); row.append(label, less, count, more); optionsList.append(row); } builder.append(optionsList); } body.append(builder);
+    const add = document.createElement('button'); add.type = 'button'; add.className = 'button button-primary'; const modifiers = [...selectedModifiers.values()]; const valid = selected.customization.lists.every((list) => { const count = modifiers.filter((modifier) => modifier.modifierListId === list.modifierListId).reduce((sum, modifier) => sum + modifier.quantity, 0); return count >= list.min && count <= list.max; }); add.textContent = 'Customize your box'; add.disabled = !valid; add.addEventListener('click', () => { const item = { ...selected, quantity: 1, modifiers, customization: true }; item.lineKey = lineKey(item, true); cart.set(item.lineKey, item); pendingCheckout = undefined; updateCart(); queueQuote(); announce(`${group.name} added with your cookie selections.`); }); actions.append(add);
+  } else { actions.append(quantityControl(quantity, (next) => { quantities.set(group.id, next); renderGroups(); }, `${group.name} quantity`)); const add = document.createElement('button'); add.type = 'button'; add.className = 'button button-primary'; add.textContent = 'Add to cart'; add.addEventListener('click', () => { const key = lineKey(selected); const existing = cart.get(key) || { ...selected, lineKey: key, quantity: 0, modifiers: [] }; cart.set(key, { ...existing, quantity: Math.min(50, existing.quantity + quantity) }); pendingCheckout = undefined; updateCart(); queueQuote(); announce(`${group.name} added to your cart.`); }); actions.append(add); }
   const details = document.createElement('details'); const summary = document.createElement('summary'); summary.textContent = 'Product details & allergens'; const raw = document.createElement('p'); raw.textContent = `Square catalog name: ${group.name}\n\n${group.description || 'See the Snack Shack for ingredient and allergen details.'}`; details.append(summary, raw);
   body.append(title, description, options, price, actions, details); card.append(imageArea, body); return card;
 }
@@ -130,13 +138,13 @@ async function loadCatalog() {
   try {
     const { ok, body } = await apiFetch('/geocon/api/catalog', { headers: { Accept: 'application/json' } }).then(jsonResponse); if (!ok || !Array.isArray(body.items)) throw new Error(body.error || 'catalog_unavailable');
     catalogItems = body.items; partnerPricing = { discountBps: Number(body.pricing?.partnerDiscountBps || 1500), label: body.pricing?.partnerLabel || 'GEOCON Exclusive' }; groups = groupCatalog(body.items); if (!groups.length) throw new Error('catalog_empty');
-    const saved = savedCart(); for (const item of catalogItems) if (saved.has(item.variationId)) cart.set(item.variationId, { ...item, quantity: saved.get(item.variationId) });
+    const saved = savedCart(); for (const line of saved) { const item = catalogItems.find((candidate) => candidate.variationId === line.variationId); if (item) { const cartItem = { ...item, lineKey: line.lineKey || lineKey({ ...item, modifiers: line.modifiers || [] }), quantity: line.quantity, modifiers: line.modifiers || [], customization: Boolean(line.modifiers?.length) }; cart.set(cartItem.lineKey, cartItem); } }
     catalogReady = true; status.textContent = 'Today’s verified GEOCON menu'; renderDeliveryDates(body.fulfillment); renderGroups(); updateCart();
   } catch { renderUnavailable(); }
 }
 function openCart() { cartDrawer.classList.add('open'); cartDrawer.setAttribute('aria-hidden', 'false'); drawerBackdrop.classList.add('show'); cartTrigger.setAttribute('aria-expanded', 'true'); }
 function closeCart() { cartDrawer.classList.remove('open'); cartDrawer.setAttribute('aria-hidden', 'true'); drawerBackdrop.classList.remove('show'); cartTrigger.setAttribute('aria-expanded', 'false'); }
-function draftFromForm() { return { items: [...cart.values()].map(({ variationId, quantity }) => ({ variationId, quantity })), customer: { name: $('#customer-name').value, email: $('#customer-email').value }, deliveryDate: deliveryDate.value, deliveryLocation: 'GEOCON_MIRA_MESA', fulfillmentAcknowledged: $('#fulfillment-acknowledgment').checked, notes: $('#order-notes').value }; }
+function draftFromForm() { return { items: [...cart.values()].map(({ variationId, quantity, modifiers }) => ({ variationId, quantity, modifiers: (modifiers || []).map(({ modifierId, quantity: modifierQuantity }) => ({ modifierId, quantity: modifierQuantity })) })), customer: { name: $('#customer-name').value, email: $('#customer-email').value }, deliveryDate: deliveryDate.value, deliveryLocation: 'GEOCON_MIRA_MESA', fulfillmentAcknowledged: $('#fulfillment-acknowledgment').checked, notes: $('#order-notes').value }; }
 function draftSignature(draft) { return JSON.stringify(draft); }
 async function refreshQuote() {
   if (unresolvedCheckout || !cart.size || !checkoutForm.checkValidity()) return;

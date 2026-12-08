@@ -50,6 +50,15 @@ export class SquareClient {
       .filter((object) => object?.type === 'IMAGE' && !object.is_deleted && typeof object.image_data?.url === 'string' && /^https:\/\//.test(object.image_data.url))
       .map((object) => [object.id, object.image_data.url]));
   }
+  async modifierLists(modifierListIds) {
+    const uniqueIds = [...new Set(modifierListIds.filter((id) => typeof id === 'string' && id.length > 0))];
+    const objects = [];
+    for (let offset = 0; offset < uniqueIds.length; offset += 1000) {
+      const response = await this.request('/v2/catalog/batch-retrieve', 'POST', { object_ids: uniqueIds.slice(offset, offset + 1000), include_related_objects: false });
+      objects.push(...(response.objects || []));
+    }
+    return new Map(objects.filter((object) => object?.type === 'MODIFIER_LIST' && !object.is_deleted).map((object) => [object.id, object]));
+  }
   async findOrCreateCustomer({ name, email, idempotencyKey }) {
     const found = await this.request('/v2/customers/search', 'POST', { query: { filter: { email_address: { exact: email } } }, limit: 1 });
     if (found.customers?.[0]) return found.customers[0];
@@ -59,7 +68,7 @@ export class SquareClient {
   }
   async createOrder({ quote: value, customerId, idempotencyKey, referenceId, tax }) {
     const discounts = value.lines.map((line, index) => ({ uid: `discount-${index}`, name: line.label, percentage: String(line.discountBps / 100), scope: 'LINE_ITEM' }));
-    return this.request('/v2/orders', 'POST', { idempotency_key: idempotencyKey, order: { location_id: this.env.SQUARE_LOCATION_ID, reference_id: referenceId, customer_id: customerId, line_items: value.lines.map((line, index) => ({ catalog_object_id: line.variationId, quantity: String(line.quantity), base_price_money: { amount: line.baseCents / line.quantity, currency: 'USD' }, applied_discounts: [{ discount_uid: discounts[index].uid }] })), discounts, taxes: tax ? [{ catalog_object_id: tax.squareTaxId, scope: 'ORDER' }] : [], pricing_options: { auto_apply_discounts: false, auto_apply_taxes: false } } });
+    return this.request('/v2/orders', 'POST', { idempotency_key: idempotencyKey, order: { location_id: this.env.SQUARE_LOCATION_ID, reference_id: referenceId, customer_id: customerId, line_items: value.lines.map((line, index) => ({ catalog_object_id: line.variationId, quantity: String(line.quantity), base_price_money: { amount: line.baseCents / line.quantity, currency: 'USD' }, modifiers: line.modifiers?.map((modifier) => ({ catalog_object_id: modifier.modifierId, quantity: String(modifier.quantity) })), applied_discounts: [{ discount_uid: discounts[index].uid }] })), discounts, taxes: tax ? [{ catalog_object_id: tax.squareTaxId, scope: 'ORDER' }] : [], pricing_options: { auto_apply_discounts: false, auto_apply_taxes: false } } });
   }
   async createInvoice({ orderId, customerId, deliveryDate, deliveryLocation, dueDate, idempotencyKey }) {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(dueDate || '')) throw new Error('invalid_invoice_due_date');

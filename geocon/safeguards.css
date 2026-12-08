@@ -36,6 +36,13 @@ body { color: var(--ink); background: var(--cream); }
 .product { border-radius: var(--partner-radius); border-color: rgba(21, 93, 111, .12); box-shadow: 0 10px 24px rgba(21, 93, 111, .08); }
 .product-image { background: #e7f0ed; }
 .product-image .seasonal-chip { color: #155d6f; background: #f7f3e8; }
+.cookie-builder { margin: .35rem 0 1rem; padding: .8rem; border: 1px solid rgba(21, 93, 111, .16); border-radius: 8px; background: #e9f2ee; }
+.builder-heading { margin: 0 0 .55rem; color: #155d6f; font-size: .82rem; font-weight: 700; }
+.builder-options { display: grid; gap: .4rem; }
+.builder-option { display: grid; grid-template-columns: 1fr 30px 24px 30px; align-items: center; gap: .35rem; font-size: .8rem; }
+.builder-option button { min-height: 30px; border: 1px solid rgba(21, 93, 111, .28); border-radius: 5px; background: #fffdf8; color: #155d6f; font-weight: 700; }
+.builder-option button:disabled { opacity: .42; }
+.builder-option output { text-align: center; font-variant-numeric: tabular-nums; }
 .pack-option { border-radius: 7px; border-color: rgba(21, 93, 111, .25); }
 .pack-option[aria-pressed=true] { border-color: #d85c4a; color: #bd4939; background: #fff1ec; }
 .button-primary { background: #d85c4a; }

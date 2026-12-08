@@ -24,13 +24,33 @@ async function squareReferenceId(key) {
   const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(key));
   return `GEOCON:${[...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, '0')).join('').slice(0, 32)}`;
 }
+function customizationFor(item, modifierLists) {
+  const assigned = (item.modifiers || []).filter((info) => info.enabled);
+  if (!assigned.length) return undefined;
+  const lists = assigned.map((info) => {
+    const source = modifierLists.get(info.modifier_list_id)?.modifier_list_data;
+    if (!source || source.modifier_type !== 'LIST' || !Array.isArray(source.modifiers)) return undefined;
+    const overrides = new Map((info.modifier_overrides || []).map((override) => [override.modifier_id, override]));
+    const options = source.modifiers.filter((modifier) => !modifier.is_deleted).map((modifier) => {
+      const data = modifier.modifier_data || {}; const override = overrides.get(modifier.id) || {};
+      return { modifierId: modifier.id, name: data.name, available: !data.hidden_online && !override.hidden_online, default: override.on_by_default ?? data.on_by_default ?? false, priceCents: override.price_money?.amount ?? data.price_money?.amount ?? 0 };
+    }).filter((option) => option.available && typeof option.name === 'string' && Number.isSafeInteger(option.priceCents) && option.priceCents >= 0);
+    const min = info.min_selected_modifiers >= 0 ? info.min_selected_modifiers : source.min_selected_modifiers;
+    const max = info.max_selected_modifiers >= 0 ? info.max_selected_modifiers : source.max_selected_modifiers;
+    if (!Number.isInteger(min) || !Number.isInteger(max) || min < 0 || max < min || !options.length) return undefined;
+    return { modifierListId: info.modifier_list_id, name: source.name, min, max, allowQuantities: info.allow_quantities === 'NOT_SET' ? Boolean(source.allow_quantities) : info.allow_quantities === 'true' || info.allow_quantities === true, options };
+  });
+  return lists.some((list) => !list) ? undefined : { lists };
+}
 async function catalog(env, square = new SquareClient(env)) {
   const [all, promotionObjects] = env.ORDER_MODE === 'fixture' ? [fixtureCatalog, []] : await Promise.all([square.catalog(), square.promotionObjects()]);
+  const modifierLists = env.ORDER_MODE === 'fixture' ? new Map() : await square.modifierLists(all.flatMap((item) => (item.modifiers || []).filter((info) => info.enabled).map((info) => info.modifier_list_id)));
   const promoted = decorateCatalogWithPromotions(all, publicPromotionPolicy(promotionObjects));
   return promoted.map((item) => {
     let cookieCount;
     try { cookieCount = cookieCountFor(item); } catch { cookieCount = undefined; }
-    return { ...item, cookieCount, eligible: env.ORDER_MODE === 'sandbox' ? true : item.eligible, available: item.available && cookieCount !== undefined && !item.ambiguousPromotion && !item.requiresCustomization, customizationBlocked: Boolean(item.requiresCustomization), seasonal: eligibility.featuredCollection.variationIds.includes(item.variationId) };
+    const customization = customizationFor(item, modifierLists);
+    return { ...item, cookieCount, customization, eligible: env.ORDER_MODE === 'sandbox' ? true : item.eligible, available: item.available && cookieCount !== undefined && !item.ambiguousPromotion && (!item.requiresCustomization || Boolean(customization)), customizationBlocked: Boolean(item.requiresCustomization && !customization), seasonal: eligibility.featuredCollection.variationIds.includes(item.variationId) };
   });
 }
 function imageMetadataRequest(imageId) { return new Request(`https://geocon-image-metadata.internal/v1/${encodeURIComponent(imageId)}`); }
